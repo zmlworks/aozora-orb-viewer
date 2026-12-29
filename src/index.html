@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>青空文庫 縦書き玉モードビューワー</title>
+<style>
+/*CSS*/
+</style>
+</head><body>
+<div id="stage" class="stage"></div>
+<canvas id="mask"></canvas>
+<canvas id="orbc"></canvas>
+<div id="inkclip"><div id="inkstage" class="stage"></div></div>
+<canvas id="top"></canvas>
+
+<button id="menu" title="設定と操作">☰</button>
+<div id="panel" hidden>
+  <div class="row bar">
+    <button id="play">再生</button><button id="restart">このページの最初から</button>
+    <button id="next" title="← キー">次のページ</button><button id="prev" title="→ キー">前のページ</button>
+    <label>ページ <input type="number" id="page" min="1" value="1"></label><span id="pages"></span>
+    <label><input type="checkbox" id="showMask" checked> マスクを表示</label>
+    <button id="close">閉じる</button>
+  </div>
+  <fieldset><legend>本文</legend>
+    <div class="row"><label class="file">ファイル（.txt / .zip）<input type="file" id="file" accept=".txt,.zip"></label><span>画面に落としても読めます</span></div>
+    <textarea id="text" rows="4" placeholder="ここに貼り付けても読めます"></textarea>
+    <div class="row"><button id="loadText">貼り付けた本文を読む</button><button id="sample">サンプル（羅生門 冒頭）</button></div>
+    <div class="row"><label><input type="checkbox" id="keepTitle" checked> 題と作者を最初に出す</label><label><input type="checkbox" id="tcy" checked> 2 桁の数字を縦中横</label></div>
+    <div id="info" class="note"></div>
+  </fieldset>
+  <fieldset><legend>表示</legend>
+    <div class="row"><label>書体 <select id="font"><option value="serif">明朝</option><option value="sans">ゴシック</option></select></label>
+      <label>文字の大きさ <input type="number" id="fontSize" min="12" max="120" value="32"></label></div>
+    <div class="row"><label>列の間隔 <input type="number" id="lineHeight" min="1" max="4" step="0.1" value="1.9"></label>
+      <label>余白 <input type="number" id="margin" min="0" max="300" value="48"></label></div>
+    <div class="row"><label>背景 <input type="color" id="bg" value="#ffffff"></label><label>文字色 <input type="color" id="fg" value="#111111"></label>
+      <label>玉の中の文字色 <input type="color" id="orbColor" value="#ff5000"></label></div>
+  </fieldset>
+  <fieldset><legend>玉モード</legend>
+    <div class="row"><label><input type="checkbox" id="orbAll" checked> 全行を隠して、玉のところだけ見せる</label></div>
+    <div class="row"><label><input type="checkbox" id="pastel" checked> 1 文ごとに 5 色のパステル</label><label><input type="checkbox" id="dot" checked> 中心に点を出す</label></div>
+    <div class="row"><label>進み方 <select id="order"><option value="sentence">右から左・文単位で逆</option><option value="normal">右から左・普通に上から下</option></select></label></div>
+    <div class="row"><label>最初に隠す側 <select id="hideSide"><option value="left">左半分を隠す</option><option value="right">右半分を隠す</option></select></label>
+      <label>隠す割合 % <input type="number" id="ratio" min="50" max="90" value="50"></label></div>
+    <div class="row"><label>速さ px/秒 <input type="number" id="speed" min="20" max="2000" value="150"></label>
+      <label>玉の大きさ <input type="number" id="orbScale" min="0.5" max="3" step="0.1" value="1.7"></label></div>
+    <div class="row"><label>次までの間 ms <input type="number" id="pause" min="0" max="5000" step="50" value="100"></label>
+      <label>ページ送りの間 ms <input type="number" id="turnPause" min="0" max="10000" step="100" value="800"></label></div>
+    <div class="row"><label>マスクの色（パステル以外） <input type="color" id="maskColor" value="#202020"></label></div>
+  </fieldset>
+  <p class="note">スペース: 再生・一時停止　←: 次のページ　→: 前のページ　本文を押しても再生・一時停止できます。</p>
+</div>
+<script>
+/*JS*/
+</script>
+</body></html>

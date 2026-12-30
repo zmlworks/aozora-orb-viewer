@@ -96,8 +96,8 @@
     const orb = Orb.orbAt(passes, time), frac = cfg.ratio / 100, flip = cfg.hideSide === "right";
     // 各列で隠す横の範囲（orb.js の compose と同じ決め方）
     const covered = cols.map((c) => {
-      const cw = c.right - c.left;
-      const leftPart = [c.left, c.left + cw * frac], rightPart = [c.right - cw * frac, c.right];
+      const { leftEnd, rightStart } = Orb.splits(c, frac);
+      const leftPart = [c.left, leftEnd], rightPart = [rightStart, c.right];
       if (!orb) return [[c.left, c.right]];
       const s = orb.show.find((s) => s.c === c.k);
       if (!s) return cfg.orbAll ? [[c.left, c.right]] : [flip ? rightPart : leftPart];
@@ -115,9 +115,9 @@
       g.save(); circle(g); g.clip();
       g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000";
       for (const s of orb.show) {
-        const c = cols[s.c], cw = c.right - c.left;
-        if (s.side === "left") g.fillRect(c.left, 0, cw * frac, cfg.height);
-        else g.fillRect(c.right - cw * frac, 0, cw * frac, cfg.height);
+        const c = cols[s.c], { leftEnd, rightStart } = Orb.splits(c, frac);
+        if (s.side === "left") g.fillRect(c.left, 0, leftEnd - c.left, cfg.height);
+        else g.fillRect(rightStart, 0, c.right - rightStart, cfg.height);
       }
       g.restore();
     };

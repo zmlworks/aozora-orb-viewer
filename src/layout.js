@@ -39,7 +39,7 @@
     const ends = Orb.sentenceEnds(all);
     let sent = 0, ei = 0;
     for (const { n, start } of owner) {
-      const text = n.nodeValue, ruby = n.parentElement.closest("ruby");
+      const text = n.nodeValue;
       let off = 0;
       for (const ch of charsOf(text)) {
         const at = start + off;
@@ -49,7 +49,7 @@
         range.setStart(n, off - ch.length); range.setEnd(n, off);
         const r = range.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0) continue;
-        chars.push({ ch, left: r.left, right: r.right, top: r.top, bottom: r.bottom, sent, ruby: !!ruby, node: n, s: off - ch.length, e: off });
+        chars.push({ ch, left: r.left, right: r.right, top: r.top, bottom: r.bottom, sent, ruby: false, node: n, s: off - ch.length, e: off });
       }
     }
     // ルビは親文字の文に入れ、位置も集める。
@@ -84,11 +84,16 @@
       for (const col of cols) if (!best || Math.abs(col.cx - (c.left + c.right) / 2) < Math.abs(best.cx - (c.left + c.right) / 2)) best = col;
       if (best) best.items.push(c);
     }
-    return cols.map((col) => ({
-      cx: col.cx, items: col.items,
-      left: Math.min(...col.items.map((c) => c.left)), right: Math.max(...col.items.map((c) => c.right)),
-      top: Math.min(...col.items.map((c) => c.top)), bottom: Math.max(...col.items.map((c) => c.bottom)),
-    }));
+    // left・right はルビも含めた全体（隠す範囲・ページ分け用）。baseLeft・baseRight は本文だけの範囲（中心用）。
+    return cols.map((col) => {
+      const base = col.items.filter((c) => !c.ruby);
+      return {
+        cx: col.cx, items: col.items,
+        left: Math.min(...col.items.map((c) => c.left)), right: Math.max(...col.items.map((c) => c.right)),
+        baseLeft: Math.min(...base.map((c) => c.left)), baseRight: Math.max(...base.map((c) => c.right)),
+        top: Math.min(...col.items.map((c) => c.top)), bottom: Math.max(...col.items.map((c) => c.bottom)),
+      };
+    });
   }
 
   // ページに分ける。列は右から左へ、本文の幅に入るだけ入れる。列の途中では切らない。
@@ -135,8 +140,8 @@
     // ページの列は、右端の位置で対応づける（同じ流れの中で順番は変わらない）。
     const first = page.cols[0], idx = colsIndex(page);
     const picked = now.slice(idx, idx + page.cols.length);
-    const out = picked.map((c, k) => ({ left: c.left, right: c.right, top: c.top, bottom: c.bottom, k }));
-    const inCol = (ch) => { let best = -1, bd = Infinity; out.forEach((c, k) => { const d = ch.right <= c.left || ch.left >= c.right ? Math.min(Math.abs(ch.right - c.left), Math.abs(ch.left - c.right)) + 1e3 : 0; const dd = d + Math.abs((c.left + c.right) / 2 - (ch.left + ch.right) / 2) * 0.001; if (dd < bd) { bd = dd; best = k; } }); return best; };
+    const out = picked.map((c, k) => ({ left: c.left, right: c.right, baseLeft: c.baseLeft, baseRight: c.baseRight, top: c.top, bottom: c.bottom, k }));
+    const inCol = (ch) => { let best = -1, bd = Infinity; out.forEach((c, k) => { const left = ch.ruby ? c.left : c.baseLeft, right = ch.ruby ? c.right : c.baseRight; const d = ch.right <= left || ch.left >= right ? Math.min(Math.abs(ch.right - left), Math.abs(ch.left - right)) + 1e3 : 0; const dd = d + Math.abs((left + right) / 2 - (ch.left + ch.right) / 2) * 0.001; if (dd < bd) { bd = dd; best = k; } }); return best; };
     const pageChars = [];
     const sentMap = new Map();
     for (const ch of chars) {

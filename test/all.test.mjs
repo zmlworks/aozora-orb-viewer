@@ -59,7 +59,7 @@ const cols = [
   { left: 300, right: 340, top: 50, bottom: 650 },
   { left: 240, right: 280, top: 50, bottom: 650 },
   { left: 180, right: 220, top: 50, bottom: 650 },
-];
+].map((c) => ({ ...c, baseLeft: c.left, baseRight: c.right }));
 const chars = [];
 for (const c of cols) for (let y = 60; y < 640; y += 32) chars.push({ left: c.left + 4, right: c.right - 4, top: y, bottom: y + 30, em: 32 });
 const cfg = { ...O.DEFAULTS };
@@ -143,4 +143,86 @@ test("作品一覧: 読み込みと題名・作者・かなでの検索", async 
   assert.equal(S.search(list, "   ").length, 0);
   assert.equal(S.search(list, "存在しない題名xyzzy").length, 0);
   assert.equal(S.textUrl("879/127_ruby_150"), "https://raw.githubusercontent.com/aozorahack/aozorabunko_text/master/cards/000879/files/127_ruby_150/127_ruby_150.txt");
+});
+
+test("ルビのある列: 境目と玉は本文の中心、ルビは右半分と一緒に隠す・見せる", () => {
+  require("../src/layout.js");
+  const L = globalThis.Layout;
+  const saved = { document: globalThis.document, NodeFilter: globalThis.NodeFilter };
+
+  // 2 列の本文。右の列はすべてルビ付き。
+  function flowFor(withRuby) {
+    const root = { nodeType: 1, style: {}, closest: () => null };
+    const textNode = (value, left, right, top, parent = root) => ({ nodeType: 3, nodeValue: value, parentElement: parent, rect: { left, right, top, bottom: top + 40, width: right - left, height: 40 } });
+    const nodes = [], rts = [];
+    for (let i = 0; i < 5; i++) {
+      const top = 50 + i * 40;
+      if (withRuby) {
+        const ruby = { nodeType: 1, childNodes: [], closest: (q) => q === "ruby" ? ruby : null };
+        const base = textNode("蜘蛛"[i % 2], 300, 340, top, ruby);
+        const rt = { nodeType: 1, parentElement: ruby, closest: (q) => q === "rt" || q === "ruby" ? rt : null };
+        const reading = textNode("く", 340, 360, top, rt);
+        rt.nodes = [reading]; ruby.childNodes = [base, rt];
+        nodes.push(base, reading); rts.push(rt);
+      } else nodes.push(textNode("あ", 300, 340, top));
+    }
+    nodes.push(...[0, 1, 2, 3, 4].map((i) => textNode("い", 220, 260, 50 + i * 40)));
+    root.nodes = nodes;
+    root.querySelectorAll = () => rts;
+    return root;
+  }
+  const stage = { style: {}, offsetWidth: 400, getBoundingClientRect: () => ({ left: 0, top: 0, width: 400 }) };
+  try {
+    globalThis.NodeFilter = { SHOW_TEXT: 4 };
+    globalThis.document = {
+      createTreeWalker(root) { let i = 0; return { nextNode: () => root.nodes[i++] || null }; },
+      createRange() { let n; return { setStart(node) { n = node; }, setEnd() {}, getBoundingClientRect() { return n.rect; } }; },
+    };
+    const c = { ...cfg, width: 400, height: 300, margin: 0, fontSize: 40, order: "normal", dot: false, orbAlpha: 0 };
+    const measure = (withRuby, opts = c) => {
+      const flow = flowFor(withRuby);
+      const pages = L.indexPages(L.paginate(stage, [flow], opts));
+      return { pages, info: L.show(stage, [flow], pages[0], opts) };
+    };
+    const { pages, info } = measure(true);
+    const rubyCol = info.cols[0], plainCol = info.cols[1];
+    assert.equal(info.cols.length, 2);
+    assert.deepEqual([rubyCol.baseLeft, rubyCol.baseRight, rubyCol.left, rubyCol.right], [300, 340, 300, 360]);
+    assert.deepEqual([plainCol.baseLeft, plainCol.baseRight, plainCol.left, plainCol.right], [220, 260, 220, 260]);
+    assert.equal(pages[0].shift, 400 - 360);                 // ルビまでページに入れる
+    assert.deepEqual(info.sents[0].map((s) => [s.c, s.top, s.bottom]), [[0, 50, 250], [1, 50, 250]]);
+    assert.equal(measure(true, { ...c, width: 135 }).pages.length, 2);   // 140 必要（ルビ込み）
+    assert.equal(measure(false, { ...c, width: 135 }).pages.length, 1);
+
+    const passes = O.buildPasses(info, c);
+    assert.deepEqual(passes.map((p) => p.cx), [330, 280, 230]);
+    assert.equal(passes[0].D, O.buildPasses(measure(false).info, c)[0].D);
+    assert.deepEqual(O.splits(rubyCol, 0.5), { leftEnd: 320, rightStart: 320 });
+
+    const w = 400, h = 300, out = new Uint8ClampedArray(w * h * 4);
+    const base = new Uint8ClampedArray(w * h * 4).fill(255);
+    const page = { ...info, base, ink: null, w, h };
+    const px = (x, y = 160) => [...out.slice((y * w + x) * 4, (y * w + x) * 4 + 3)];
+    const white = [255, 255, 255], pastel = [188, 220, 247];
+    // 玉を対象の列の中央に固定して、左半分・右半分をそれぞれ見せる
+    for (const orbAll of [true, false]) {
+      for (const side of ["left", "right"]) {
+        passes[0] = { ...passes[0], cx: 320, show: [{ c: 0, side }] };
+        page.bands = null;
+        const mask = orbAll ? pastel : [32, 32, 32];
+        O.compose(page, passes, passes[0].dur / 2, { ...c, orbAll }, out);
+        if (side === "left") {
+          assert.deepEqual([px(319), px(320), px(350)], [white, mask, mask]);
+        } else {
+          assert.deepEqual([px(319), px(320), px(350)], [mask, white, white]);
+        }
+        if (orbAll || side === "left") assert.deepEqual(px(350, 240), mask);   // 玉の外のルビも隠す
+      }
+    }
+    page.bands = null;
+    O.compose(page, passes, passes[0].dur + 0.01, c, out);
+    assert.deepEqual([px(300), px(320), px(359)], [pastel, pastel, pastel]);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
+  }
 });

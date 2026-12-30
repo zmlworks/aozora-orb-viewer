@@ -77,15 +77,15 @@
       let cx, show, e0, e1;
       if (p.a < 0) {                                   // 列 b の左半分
         if (!B) return;
-        const x = B.right - (B.right - B.left) * frac;
-        cx = (B.left + x) / 2; show = [half(p.b, "left")]; e0 = e1 = p.sb || B;
+        const x = B.baseRight - (B.baseRight - B.baseLeft) * frac;
+        cx = (B.baseLeft + x) / 2; show = [half(p.b, "left")]; e0 = e1 = p.sb || B;
       } else if (p.b < 0) {                            // 列 a の右半分
         if (!A) return;
-        const x = A.left + (A.right - A.left) * frac;
-        cx = (x + A.right) / 2; show = [half(p.a, "right")]; e0 = e1 = p.sa || A;
+        const x = A.baseLeft + (A.baseRight - A.baseLeft) * frac;
+        cx = (x + A.baseRight) / 2; show = [half(p.a, "right")]; e0 = e1 = p.sa || A;
       } else {                                         // 列 a と列 b のあいだ: 右の列の左半分と左の列の右半分
-        if (!A || !B || B.right > A.left + (A.right - A.left) / 2) return;
-        const xA = A.right - (A.right - A.left) * frac, xB = B.left + (B.right - B.left) * frac;
+        if (!A || !B || B.baseRight > A.baseLeft + (A.baseRight - A.baseLeft) / 2) return;
+        const xA = A.baseRight - (A.baseRight - A.baseLeft) * frac, xB = B.baseLeft + (B.baseRight - B.baseLeft) * frac;
         cx = (xA + xB) / 2; show = [half(p.a, "left"), half(p.b, "right")];
         const ta = p.sa || A, tb = p.sb || B;
         e0 = { top: Math.min(ta.top, tb.top), bottom: Math.max(ta.bottom, tb.bottom) };
@@ -103,7 +103,7 @@
       for (let r = 0; r + 1 < n; r++) add({ a: r, b: r + 1 });
       add({ a: -1, b: n - 1 });
     }
-    const cw = median(cols.map((c) => c.right - c.left));
+    const cw = median(cols.map((c) => c.baseRight - c.baseLeft));
     const D = (cw * 1.35 + 4) * cfg.orbScale, speed = Math.max(1, cfg.speed);
     let t = 0;
     const reverse = cfg.order === "sentence";
@@ -157,6 +157,11 @@
     });
   }
 
+  // 半分の境目は本文の幅で決める。ルビは右側に含める。
+  function splits(c, frac) {
+    const w = c.baseRight - c.baseLeft;
+    return { leftEnd: c.baseLeft + w * frac, rightStart: c.baseRight - w * frac };
+  }
   // 隠す側の指定 hideSide: 最初の列で隠す側。PC 版と同じく、列をまたぐたびに見える半分が入れ替わるので、
   // ここでは「最初に隠す側」を選ぶ。既定 left。
   function compose(page, passes, t, cfg, out) {
@@ -175,9 +180,11 @@
     };
     // 各列の、隠す範囲（横方向の区間）の並び。
     const frac = cfg.ratio / 100;
-    const covered = cols.map((c) => {
-      const cw = c.right - c.left, flip = cfg.hideSide === "right";
-      const leftPart = [c.left, c.left + cw * frac], rightPart = [c.right - cw * frac, c.right];
+    const cuts = cols.map((c) => splits(c, frac));
+    const shown = (x, s) => s.side === "left" ? x < cuts[s.c].leftEnd : x >= cuts[s.c].rightStart;
+    const covered = cols.map((c, ci) => {
+      const { leftEnd, rightStart } = cuts[ci], flip = cfg.hideSide === "right";
+      const leftPart = [c.left, leftEnd], rightPart = [rightStart, c.right];
       if (!moving) return [[c.left, c.right]];                       // 間・止めているあいだは全行
       if (!orb.show.some((s) => cols[s.c] === c)) return cfg.orbAll ? [[c.left, c.right]] : [flip ? rightPart : leftPart];
       const s = orb.show.find((s) => cols[s.c] === c);
@@ -196,8 +203,8 @@
           const [r, g, b] = rgb(band.color);
           for (let y = yA; y < yB; y++) for (let x = xa; x < xb; x++) {
             if (moving && orb.show.some((s) => s.c === ci) && inOrb(x + 0.5, y + 0.5)) {
-              const s = orb.show.find((s) => s.c === ci), cw = c.right - c.left;
-              const visible = s.side === "left" ? x + 0.5 < c.left + cw * frac : x + 0.5 >= c.right - cw * frac;
+              const s = orb.show.find((s) => s.c === ci);
+              const visible = shown(x + 0.5, s);
               if (visible) continue;
             }
             const k = (y * w + x) * 4;
@@ -218,8 +225,8 @@
         for (const [x0, x1] of covered[ci]) {
           if (x < x0 || x >= x1) continue;
           if (moving && orb.show.some((s) => s.c === ci) && inOrb(x, y)) {
-            const s = orb.show.find((s) => s.c === ci), cw = c.right - c.left;
-            const visible = s.side === "left" ? x < c.left + cw * frac : x >= c.right - cw * frac;
+            const s = orb.show.find((s) => s.c === ci);
+            const visible = shown(x, s);
             if (visible) return false;
           }
           return true;
@@ -260,5 +267,5 @@
     return out;
   }
 
-  globalThis.Orb = { PASTEL, DEFAULTS, sentenceEnds, splitSentences, buildPasses, pageDuration, orbAt, bandsOf, compose };
+  globalThis.Orb = { PASTEL, DEFAULTS, sentenceEnds, splitSentences, buildPasses, pageDuration, orbAt, bandsOf, splits, compose };
 })();

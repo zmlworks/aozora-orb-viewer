@@ -40,12 +40,11 @@
       <label>余白 <input type="number" id="margin" min="0" max="300" value="48"></label></div>
     <div class="row"><label>配色 <select id="theme"><option value="dark" selected>ダーク</option><option value="light">ライト</option><option value="auto">自動（端末に合わせる）</option></select></label></div>
     <div class="row"><label>背景 <input type="color" id="bg" value="#000000"></label><label>文字色 <input type="color" id="fg" value="#ffffff"></label></div>
-    <div class="row"><label>玉の色 <input type="color" id="orbFill" value="#3566cc"></label>
+    <div class="row"><label>玉の色 <input type="color" id="orbFill" value="#000000"></label>
       <label>玉の中の文字色 <input type="color" id="orbColor" value="#ffffff"></label></div>
   </fieldset>
   <fieldset><legend>玉モード</legend>
     <div class="row"><label><input type="checkbox" id="orbAll" checked> 全行を隠して、玉のところだけ見せる</label></div>
-    <div class="row"><label><input type="checkbox" id="keepRead" checked> 玉が通った文字を残す</label></div>
     <div class="row"><label><input type="checkbox" id="pastel" checked> 1 文ごとに 5 色のパステル</label><label><input type="checkbox" id="dot" checked> 中心に点を出す</label></div>
     <div class="row"><label>進み方 <select id="order"><option value="sentence">右から左・文単位で逆</option><option value="normal">右から左・普通に上から下</option></select></label></div>
     <div class="row"><label>最初に隠す側 <select id="hideSide"><option value="left">左半分を隠す</option><option value="right" selected>右半分を隠す</option></select></label>

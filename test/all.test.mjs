@@ -178,7 +178,7 @@ test("ルビのある列: 境目と玉は本文の中心、ルビは右半分と
       createTreeWalker(root) { let i = 0; return { nextNode: () => root.nodes[i++] || null }; },
       createRange() { let n; return { setStart(node) { n = node; }, setEnd() {}, getBoundingClientRect() { return n.rect; } }; },
     };
-    const c = { ...cfg, width: 400, height: 300, margin: 0, fontSize: 40, order: "normal", dot: false, orbAlpha: 0, keepRead: false };
+    const c = { ...cfg, width: 400, height: 300, margin: 0, fontSize: 40, order: "normal", dot: false, orbAlpha: 0 };
     const measure = (withRuby, opts = c) => {
       const flow = flowFor(withRuby);
       const pages = L.indexPages(L.paginate(stage, [flow], opts));
@@ -371,7 +371,7 @@ async function viewer(saved = null, systemDark = false) {
     querySelectorAll: () => Object.values(els),
     fonts: { ready: Promise.resolve() },
     body: { style: {}, classList: { add() {}, remove() {} } },
-    documentElement: { clientWidth: 400, clientHeight: 800, style: { setProperty() {} },
+    documentElement: { clientWidth: 400, clientHeight: 800, style: { setProperty(k, v) { this[k] = v; } },
       classList: { toggle(k, on) { if (on) dark.add(k); else dark.delete(k); }, contains: (k) => dark.has(k) } },
   };
   const context = {
@@ -397,7 +397,7 @@ async function viewer(saved = null, systemDark = false) {
   const settle = async () => { await new Promise((r) => setImmediate(r)); };
   await settle();
   return {
-    els, dark, storage,
+    els, dark, storage, document,
     cfg: () => currentCfg,
     loads: () => loads,
     async change(id, value) {
@@ -416,30 +416,53 @@ async function viewer(saved = null, systemDark = false) {
   };
 }
 
-test("既定のダーク: 黒地に白の文字、玉の中も白い文字", async () => {
+test("既定のダーク: 黒い玉に白い文字、玉の外はマスクのまま", async () => {
   const v = await viewer(null, false);
   assert.equal(v.els.theme.value, "dark");
   assert.ok(v.dark.has("dark"));
   const c = v.cfg();
-  assert.deepEqual([c.bg, c.fg, c.orbFill, c.orbColor, c.keepRead], ["#000000", "#ffffff", "#3566cc", "#ffffff", true]);
+  assert.deepEqual([c.bg, c.fg, c.orbFill, c.orbColor, c.orbAll], ["#000000", "#ffffff", "#000000", "#ffffff", true]);
   assert.equal(v.els.stage.style.background, "#000000");
   assert.equal(v.els.stage.style.color, "#ffffff");
+  assert.equal(v.els.keepRead, undefined);
   assert.equal(v.storage.has("aozora-orb-viewer.settings"), false);
 
-  const passes = O.buildPasses({ cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]) }, c);
-  await v.seek(passes[1].t0 + passes[1].dur / 2);
-  assert.ok(v.els.mask.ctx && v.els.mask.ops.some((o) => o.op === "fillRect"));
-  assert.ok(v.els.top.ops.some((o) => o.op === "clearRect" && o.args.length === 4));
-  const end = O.pageDuration(passes);
-  await v.seek(end + 0.05);
-  assert.deepEqual(v.els.mask.ops.at(-1).op, "clearRect");
-  assert.deepEqual(v.els.mask.ops.at(-1).args, [0, 0, 400, 800]);
-  assert.equal(v.els.inkclip.style.display, "none");
+  const w = 400, h = 800;
+  const base = new Uint8ClampedArray(w * h * 4);
+  for (let k = 3; k < base.length; k += 4) base[k] = 255;
+  const page = { cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]), base, ink: null, w, h };
+  const passes = O.buildPasses(page, { ...c, order: "normal" }), p = passes.find((p) => p.show.length === 2);
+  const t = p.t0 + p.dur / 2, orb = O.orbAt(passes, t);
+  const y = Math.round(orb.y) + 12;
+  const right = cols[p.show[0].c];
+  const x = Math.round(right.left) + 5;
+  const out = new Uint8ClampedArray(w * h * 4);
+  const px = (xx, yy) => [...out.slice((yy * w + xx) * 4, (yy * w + xx) * 4 + 3)];
+  O.compose(page, passes, t, c, out);
+  assert.deepEqual(px(x, y), [0, 0, 0]);                    // 玉の中で見せる部分は黒地
+  const masked = [0x2b, 0x47, 0x66];
+  assert.deepEqual(px(x, 620), masked);                     // 玉の外は隠す
 
-  await v.change("keepRead", false);
+  const end = O.pageDuration(passes);
+  await v.seek(t);
+  assert.ok(v.els.orbc.ops.some((o) => o.op === "fill" && o.fill === "rgba(0,0,0,0.8)"));
+  assert.equal(v.els.inkclip.style.display, "");
+  assert.equal(v.document.documentElement.style["--ink"], "#ffffff");
+  assert.equal(v.els.top.ops.at(-1).op, "fill");            // 最後に中心の点を描く
+  assert.ok(v.els.top.ops.some((o) => o.op === "fillRect" && o.fill === "#2b4766"));
   await v.seek(end + 0.05);
   assert.equal(v.els.mask.ops.at(-1).op, "fillRect");
-  assert.equal(JSON.parse(v.storage.get("aozora-orb-viewer.settings")).keepRead, false);
+  assert.equal(v.els.inkclip.style.display, "none");
+  O.compose(page, passes, end + 0.05, c, out);
+  assert.deepEqual(px(x, y), masked);
+
+  const previous = await viewer({ theme: "dark", bg: "#000000", fg: "#ffffff", orbColor: "#ffffff", maskColor: "#3a3a3a", orbFill: "#3566cc", keepRead: true });
+  assert.equal(previous.cfg().orbFill, "#3566cc");          // 保存した色は残す
+  await previous.seek(end + 0.05);
+  assert.equal(previous.els.mask.ops.at(-1).op, "fillRect");
+  await previous.change("theme", "light");
+  await previous.change("theme", "dark");
+  assert.equal(previous.cfg().orbFill, "#000000");
 });
 
 test("玉の色: ダークとライトの両方で変更でき、保存した色は残る", async () => {
@@ -447,7 +470,7 @@ test("玉の色: ダークとライトの両方で変更でき、保存した色
   assert.equal(v.els.orbFill.type, "color");
   for (const theme of ["dark", "light"]) {
     await v.change("theme", theme);
-    assert.equal(v.cfg().orbFill, theme === "dark" ? "#3566cc" : "#0000ff");
+    assert.equal(v.cfg().orbFill, theme === "dark" ? "#000000" : "#0000ff");
     await v.change("orbFill", "#198754");
     assert.equal(v.cfg().orbFill, "#198754");
     const p = O.buildPasses({ cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]) }, v.cfg())[0];
@@ -459,27 +482,10 @@ test("玉の色: ダークとライトの両方で変更でき、保存した色
   assert.equal((await viewer(saved)).cfg().orbFill, "#198754");
 
   const old = await viewer({ theme: "light", bg: "#ffffff", fg: "#222222", orbColor: "#ff5000", maskColor: "#202020" });
-  assert.deepEqual([old.els.theme.value, old.cfg().bg, old.cfg().fg, old.cfg().orbFill, old.cfg().keepRead],
-    ["light", "#ffffff", "#222222", "#0000ff", true]);
+  assert.deepEqual([old.els.theme.value, old.cfg().bg, old.cfg().fg, old.cfg().orbFill],
+    ["light", "#ffffff", "#222222", "#0000ff"]);
   const oldDark = await viewer({ theme: "dark", bg: "#000000", fg: "#ffffff", orbColor: "#ffb000", maskColor: "#3a3a3a" });
   assert.equal(oldDark.cfg().orbColor, "#ffb000");
-});
-
-test("玉が通った半分を残す: 文単位で逆と普通", () => {
-  for (const order of ["sentence", "normal"]) {
-    const page = { cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]) };
-    const c = { ...O.DEFAULTS, order };
-    const passes = O.buildPasses(page, c);
-    assert.deepEqual(O.revealed(page, passes, 0, c), []);
-    const p = passes[0], s = p.show[0], col = cols[s.c];
-    const mid = O.revealed(page, passes, p.t0 + p.dur / 2, c);
-    assert.equal(mid.length, 1);
-    assert.ok(mid[0].bottom - mid[0].top > 0 && mid[0].bottom - mid[0].top < col.bottom - col.top);
-    const after = O.revealed(page, passes, p.t0 + p.dur + 0.01, c);
-    assert.deepEqual(after, [{ left: col.left, right: col.baseLeft + (col.baseRight - col.baseLeft) / 2, top: col.top, bottom: col.bottom }].map((a) =>
-      s.side === "left" ? a : { ...a, left: a.right, right: col.right }));
-    assert.deepEqual(O.revealed(page, passes, p.t0 + p.dur / 2, { ...c, keepRead: false }), []);
-  }
 });
 
 test("作品一覧: 全作品から重複なしでランダムに10件選ぶ", () => {

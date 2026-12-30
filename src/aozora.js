@@ -64,7 +64,8 @@
     s = s.replace(/※［＃[^］]*］/g, "");
     s = esc(s);
     // ルビ: ｜親文字《ルビ》 と 漢字《ルビ》
-    const ruby = (base, rt) => `<ruby>${base}<rt>${rt}</rt></ruby>`;
+    // ルビを表示しないときは、親文字だけを置く。
+    const ruby = opt.ruby !== false ? (base, rt) => `<ruby>${base}<rt>${rt}</rt></ruby>` : (base) => base;
     s = s.replace(/｜([^｜《\n]+?)《([^《》\n]+)》/g, (_, b, r) => ruby(b, r));
     s = s.replace(/([\u3005\u3006\u3007\u303B\u3400-\u9FFF\uF900-\uFAFF\uD840-\uD87F][\uDC00-\uDFFF]?|[\u3005-\u303B])+《([^《》\n]+)》/gu, (m, _, r) => {
       const base = m.slice(0, m.indexOf("《"));

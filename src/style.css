@@ -34,3 +34,13 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
 #results { list-style: none; margin: 4px 0 0; padding: 0; max-height: 40vh; overflow: auto; }
 #results button { display: block; width: 100%; text-align: left; padding: 4px 6px; border: 0; border-bottom: 1px solid #e0e0e0; background: none; font: inherit; cursor: pointer; }
 #results button:hover { background: #e8f0fe; }
+html.dark, html.dark body { background: #000; }
+html.dark body { color: #e6e6e6; color-scheme: dark; }
+html.dark #menu { background: #2a2a2a; color: #eee; border: 1px solid #555; }
+html.dark #panel, html.dark .bar { background: #1a1a1a; color: #e6e6e6; border-color: #555; }
+html.dark fieldset { border-color: #444; }
+html.dark .note { color: #bbb; }
+html.dark button, html.dark input, html.dark select, html.dark textarea { background: #2a2a2a; color: #eee; border: 1px solid #555; }
+html.dark input[type=checkbox], html.dark input[type=color] { background: none; }
+html.dark #results button { border-bottom-color: #333; background: none; color: #eee; }
+html.dark #results button:hover { background: #2c3a55; }

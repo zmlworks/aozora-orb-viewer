@@ -62,7 +62,7 @@ const cols = [
 ].map((c) => ({ ...c, baseLeft: c.left, baseRight: c.right }));
 const chars = [];
 for (const c of cols) for (let y = 60; y < 640; y += 32) chars.push({ left: c.left + 4, right: c.right - 4, top: y, bottom: y + 30, em: 32 });
-const cfg = { ...O.DEFAULTS };
+const cfg = { ...O.DEFAULTS, order: "sentence" };
 
 test("玉の通り道: 文単位で逆は、文の終わりの列の下から上へ", () => {
   const page = { cols, chars, sents: [[{ c: 0, top: 60, bottom: 300 }, { c: 1, top: 50, bottom: 200 }], [{ c: 1, top: 210, bottom: 640 }, { c: 2, top: 50, bottom: 400 }]] };
@@ -224,5 +224,36 @@ test("ルビのある列: 境目と玉は本文の中心、ルビは右半分と
     assert.deepEqual([px(300), px(320), px(359)], [pastel, pastel, pastel]);
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
+  }
+});
+
+test("ルビ: ルビを表示しないときは親文字だけ、表示するときは今までどおり", () => {
+  const t = "題\n作者\n\n----------\n凡例\n----------\n\n｜暮方《くれがた》と漢字《かんじ》。";
+  const off = A.parse(t, { ruby: false }).chunks[0];
+  assert.doesNotMatch(off, /<ruby>|<rt>/);
+  assert.match(off, /暮方と漢字。/);
+  assert.match(A.parse(t, { ruby: true }).chunks[0], /<ruby>暮方<rt>くれがた<\/rt><\/ruby>/);
+  assert.match(A.parse(t).chunks[0], /<rt>/);
+});
+
+test("既定: 速さ 190、最初に隠す側は右、進み方は普通（右の列の右半分から）", () => {
+  assert.equal(O.DEFAULTS.speed, 190);
+  assert.equal(O.DEFAULTS.hideSide, "right");
+  assert.equal(O.DEFAULTS.order, "normal");
+  const passes = O.buildPasses({ cols, chars, sents: [] }, { ...O.DEFAULTS });
+  assert.deepEqual(passes[0].show, [{ c: 0, side: "right" }]);
+  assert.ok(passes.every((p) => p.dir === 1));
+});
+
+test("ダークの配色: パステルは暗い 5 色になる", () => {
+  const page = { cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]) };
+  const light = O.bandsOf(page, { ...cfg, dark: false }).map((b) => b[0].color);
+  const dark = O.bandsOf(page, { ...cfg, dark: true }).map((b) => b[0].color);
+  assert.deepEqual(light, O.PASTEL.slice(0, 3));
+  assert.equal(new Set(dark).size, 3);
+  for (const c of dark) {
+    assert.ok(!O.PASTEL.includes(c));
+    const [r, g, b] = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
+    assert.ok(r + g + b < 300, c);
   }
 });

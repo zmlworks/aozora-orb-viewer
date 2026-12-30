@@ -2,11 +2,12 @@
 // 座標は「列」で考える。列は右から左へ並び、1 列は上から下へ進む。PC 版 1.0.113 の横書きを 90 度回した形。
 (() => {
   const PASTEL = ["#bcdcf7", "#c6ecc6", "#fbeab0", "#f8cdd9", "#dccff6"];
+  const PASTEL_DARK = ["#2b4766", "#2c5236", "#5c5126", "#5e3444", "#463a66"];
   const DEFAULTS = {
     width: 1280, height: 720, fontSize: 32, lineHeight: 1.6, margin: 48,
     font: "serif", bg: "#ffffff", fg: "#111111", tcy: true, keepTitle: true,
-    orbAll: true, pastel: true, dot: true, order: "sentence", hideSide: "left",
-    speed: 170, orbScale: 1.7, pause: 100, turnPause: 800, fps: 30, ratio: 50,
+    orbAll: true, pastel: true, dot: true, order: "normal", hideSide: "right",
+    speed: 190, orbScale: 1.7, pause: 100, turnPause: 800, fps: 30, ratio: 50,
     orbFill: "#0000ff", orbAlpha: 80, orbColor: "#ff5000", maskColor: "#202020",
   };
   const rgb = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
@@ -140,7 +141,7 @@
   function bandsOf(page, cfg) {
     const cols = page.cols, bands = cols.map(() => []);
     (page.sents || []).forEach((ss, i) => {
-      const color = cfg.pastel && cfg.orbAll ? PASTEL[(i + (page.sentOffset || 0)) % 5] : cfg.maskColor;
+      const color = cfg.pastel && cfg.orbAll ? (cfg.dark ? PASTEL_DARK : PASTEL)[(i + (page.sentOffset || 0)) % 5] : cfg.maskColor;
       for (const s of ss) if (bands[s.c]) bands[s.c].push({ top: s.top, bottom: s.bottom, color });
     });
     return bands.map((bs, c) => {
@@ -163,7 +164,7 @@
     return { leftEnd: c.baseLeft + w * frac, rightStart: c.baseRight - w * frac };
   }
   // 隠す側の指定 hideSide: 最初の列で隠す側。PC 版と同じく、列をまたぐたびに見える半分が入れ替わるので、
-  // ここでは「最初に隠す側」を選ぶ。既定 left。
+  // ここでは「最初に隠す側」を選ぶ。既定 right（右半分を隠す＝左半分から）。
   function compose(page, passes, t, cfg, out) {
     const { w, h, base, ink, cols } = page;
     out.set(base);

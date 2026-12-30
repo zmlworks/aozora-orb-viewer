@@ -13,13 +13,7 @@
 
 <button id="menu" title="設定と操作">☰</button>
 <div id="panel" hidden>
-  <div class="row bar">
-    <button id="play">再生</button><button id="restart">このページの最初から</button>
-    <button id="next" title="← キー">次のページ</button><button id="prev" title="→ キー">前のページ</button>
-    <label>ページ <input type="number" id="page" min="1" value="1"></label><span id="pages"></span>
-    <label><input type="checkbox" id="showMask" checked> マスクを表示</label>
-    <button id="close">閉じる</button>
-  </div>
+  <div id="panelBody">
   <fieldset><legend>青空文庫から探す</legend>
     <div class="row"><input type="search" id="q" placeholder="題名か作者（かなでも）"><button id="find">探す</button></div>
     <div class="row"><button id="randomWorks">ランダムに10件</button><button id="refreshIndex" title="作品一覧を取り直す">一覧を更新</button></div>
@@ -44,6 +38,7 @@
       <label>玉の中の文字色 <input type="color" id="orbColor" value="#ffffff"></label></div>
   </fieldset>
   <fieldset><legend>玉モード</legend>
+    <div class="row"><label><input type="checkbox" id="showMask" checked> マスクを表示</label></div>
     <div class="row"><label><input type="checkbox" id="orbAll" checked> 全行を隠して、玉のところだけ見せる</label></div>
     <div class="row"><label><input type="checkbox" id="pastel" checked> 1 文ごとに 5 色のパステル</label><label><input type="checkbox" id="dot" checked> 中心に点を出す</label></div>
     <div class="row"><label>進み方 <select id="order"><option value="sentence">右から左・文単位で逆</option><option value="normal">右から左・普通に上から下</option></select></label></div>
@@ -51,11 +46,17 @@
       <label>隠す割合 % <input type="number" id="ratio" min="50" max="90" value="50"></label></div>
     <div class="row"><label>速さ px/秒 <input type="number" id="speed" min="20" max="2000" value="190"></label>
       <label>玉の大きさ <input type="number" id="orbScale" min="0.5" max="3" step="0.1" value="1.7"></label></div>
+    <div class="row"><label>すりガラス（ぼかし） px <input type="number" id="orbBlur" min="0" max="5" step="0.5" value="1.5"></label><span class="note">0 ではっきり表示</span></div>
     <div class="row"><label>次までの間 ms <input type="number" id="pause" min="0" max="5000" step="50" value="100"></label>
       <label>ページ送りの間 ms <input type="number" id="turnPause" min="0" max="10000" step="100" value="800"></label></div>
     <div class="row"><label>マスクの色（パステル以外） <input type="color" id="maskColor" value="#3a3a3a"></label></div>
   </fieldset>
   <p class="note">スペース: 再生・一時停止　←: 次のページ　→: 前のページ　本文を押しても再生・一時停止できます。</p>
+  </div>
+  <div class="bar">
+    <button id="close">戻る</button>
+    <div class="pageJump"><label>ページ <input type="number" id="page" min="1" value="1"></label><span id="pages"></span></div>
+  </div>
 </div>
 <script>
 /*JS*/

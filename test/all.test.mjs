@@ -330,6 +330,7 @@ async function viewer(saved = null, systemDark = false) {
       value: "", checked: false, hidden: false, textContent: "", children: [], listeners: {}, ops: [],
       style: { setProperty(k, v) { this[k] = v; } },
       addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+      closest() { return null; },
       appendChild(c) { this.children.push(c); },
       getContext() { return this.ctx; },
     };
@@ -363,6 +364,7 @@ async function viewer(saved = null, systemDark = false) {
   let currentCfg;
   const layout = { indexPages: (p) => p };
   let frames = [], now = 0;
+  const events = {};
   const catalog = Array.from({ length: 30 }, (_, i) => ({ title: "作品" + i, reading: "", author: "作者", kana: "", path: "1/" + i, kana_type: "" }));
   let loads = 0;
   const document = {
@@ -375,8 +377,8 @@ async function viewer(saved = null, systemDark = false) {
       classList: { toggle(k, on) { if (on) dark.add(k); else dark.delete(k); }, contains: (k) => dark.has(k) } },
   };
   const context = {
-    document, window: {}, Aozora: A, Orb: O, console, setTimeout, clearTimeout,
-    devicePixelRatio: 1, addEventListener() {}, matchMedia: () => ({ matches: systemDark, addEventListener() {} }),
+    document, window: {}, Aozora: A, getSelection: () => null, Orb: O, console, setTimeout, clearTimeout,
+    devicePixelRatio: 1, addEventListener(type, fn) { (events[type] ||= []).push(fn); }, matchMedia: () => ({ matches: systemDark, addEventListener() {} }),
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
     requestAnimationFrame: (fn) => { frames.push(fn); },
     performance: { now: () => now },
@@ -397,7 +399,7 @@ async function viewer(saved = null, systemDark = false) {
   const settle = async () => { await new Promise((r) => setImmediate(r)); };
   await settle();
   return {
-    els, dark, storage, document,
+    els, dark, storage, document, frames: () => frames.length,
     cfg: () => currentCfg,
     loads: () => loads,
     async change(id, value) {
@@ -405,13 +407,17 @@ async function viewer(saved = null, systemDark = false) {
       for (const fn of els[id].listeners.change || []) fn();
       await settle();
     },
+    event(type, e = {}) {
+      for (const fn of events[type] || []) fn({ preventDefault() {}, isPrimary: true, target: els.stage, ...e });
+    },
     async seek(t) {
-      els.restart.onclick();
-      els.play.onclick();
+      els.page.value = String(els.page.value || 1);
+      els.page.onchange();
+      this.event("keydown", { code: "Space" });
       now += t * 1000;
       const fs = frames; frames = [];
       for (const f of fs) f(now);
-      els.play.onclick();
+      this.event("keydown", { code: "Space" });
     },
   };
 }
@@ -517,4 +523,71 @@ test("ランダムに10件: 検索語に関係なく全作品から表示し直�
   await v.els.randomWorks.onclick();
   assert.equal(v.els.results.children.length, 10);
   assert.equal(v.loads(), 1);
+});
+
+test("すりガラス: 既定で玉の中の文字だけをぼかし、0 で解除、変更は保存される", async () => {
+  const v = await viewer({ theme: "dark", speed: "150", orbFill: "#000000" });
+  assert.equal(v.els.orbBlur.value, "1.5");
+  assert.equal(v.cfg().orbBlur, 1.5);
+  assert.equal(v.cfg().speed, 150);
+  assert.equal(v.els.inkstage.style.filter, "blur(1.5px)");
+  assert.equal(v.els.stage.style.filter, undefined);
+
+  await v.change("orbBlur", "0");
+  assert.equal(v.cfg().orbBlur, 0);
+  assert.equal(v.els.inkstage.style.filter, "");
+  const saved = JSON.parse(v.storage.get("aozora-orb-viewer.settings"));
+  assert.equal(saved.orbBlur, "0");
+  const again = await viewer(saved);
+  assert.equal(again.els.inkstage.style.filter, "");
+  assert.equal(again.els.orbBlur.value, "0");
+
+  await again.change("orbBlur", "3");
+  assert.equal(again.els.inkstage.style.filter, "blur(3px)");
+  assert.equal(JSON.parse(again.storage.get("aozora-orb-viewer.settings")).orbBlur, "3");
+  await again.change("orbBlur", "9");
+  assert.equal(again.cfg().orbBlur, 5);
+  await again.change("orbBlur", "-1");
+  assert.equal(again.cfg().orbBlur, 0);
+});
+
+test("設定パネル: 下部に戻るとページ移動だけを固定し、再生と移動はキーとスワイプで行う", async () => {
+  const html = fs.readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+  const footer = html.slice(html.indexOf('<div class="bar">'), html.indexOf("<script>"));
+  assert.deepEqual([...footer.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]), ["close", "page", "pages"]);
+  assert.match(footer, /<button id="close">戻る<\/button>/);
+  const orbSettings = html.slice(html.indexOf("<legend>玉モード</legend>"));
+  assert.ok(orbSettings.indexOf('id="showMask"') < orbSettings.indexOf("</fieldset>"));
+  assert.ok(orbSettings.includes('id="showMask"'));
+  assert.match(css, /#panel \{[^}]*flex-direction: column/);
+  assert.match(css, /#panelBody \{[^}]*min-height: 0; overflow-y: auto/);
+  assert.match(css, /\.bar \{ flex: none;/);
+
+  const v = await viewer();
+  for (const id of ["play", "restart", "next", "prev"]) assert.equal(v.els[id], undefined);
+  v.els.menu.onclick();
+  assert.equal(v.els.panel.hidden, false);
+  await v.change("page", "2");
+  v.els.page.onchange();
+  v.els.close.onclick();
+  assert.equal(v.els.panel.hidden, true);
+  assert.equal(v.els.page.value, 2);
+
+  v.event("keydown", { key: "ArrowRight" });
+  assert.equal(v.els.page.value, 1);
+  v.event("keydown", { key: "ArrowLeft" });
+  assert.equal(v.els.page.value, 2);
+  v.event("pointerdown", { clientX: 100, clientY: 100 });
+  v.event("pointerup", { clientX: 200, clientY: 100 });
+  assert.equal(v.els.page.value, 1);
+  v.event("pointerdown", { clientX: 200, clientY: 100 });
+  v.event("pointerup", { clientX: 100, clientY: 100 });
+  assert.equal(v.els.page.value, 2);
+
+  assert.equal(v.frames(), 0);
+  v.event("pointerdown", { clientX: 100, clientY: 100 });
+  v.event("pointerup", { clientX: 100, clientY: 100 });
+  v.event("click", { clientX: 100, clientY: 100 });
+  assert.equal(v.frames(), 1);
 });

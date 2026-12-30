@@ -178,7 +178,7 @@ test("ルビのある列: 境目と玉は本文の中心、ルビは右半分と
       createTreeWalker(root) { let i = 0; return { nextNode: () => root.nodes[i++] || null }; },
       createRange() { let n; return { setStart(node) { n = node; }, setEnd() {}, getBoundingClientRect() { return n.rect; } }; },
     };
-    const c = { ...cfg, width: 400, height: 300, margin: 0, fontSize: 40, order: "normal", dot: false, orbAlpha: 0 };
+    const c = { ...cfg, width: 400, height: 300, margin: 0, fontSize: 40, order: "normal", dot: false, orbAlpha: 0, keepRead: false };
     const measure = (withRuby, opts = c) => {
       const flow = flowFor(withRuby);
       const pages = L.indexPages(L.paginate(stage, [flow], opts));
@@ -317,4 +317,198 @@ test("文の区切り: ルビ・注記・見出し・字下げを含む青空文
     "「あの、牛乳が僕※とこへ来なかったんです。」",
     "ジョバンニが勢よく云いました。",
   ]);
+});
+
+// 画面の設定処理を、簡単な DOM の代わりで動かす。
+import fs from "node:fs";
+import vm from "node:vm";
+async function viewer(saved = null, systemDark = false) {
+  const read = (f) => fs.readFileSync(new URL("../src/" + f, import.meta.url), "utf8");
+  const html = read("index.html"), els = {};
+  const element = () => {
+    const e = {
+      value: "", checked: false, hidden: false, textContent: "", children: [], listeners: {}, ops: [],
+      style: { setProperty(k, v) { this[k] = v; } },
+      addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+      appendChild(c) { this.children.push(c); },
+      getContext() { return this.ctx; },
+    };
+    e.ctx = new Proxy({}, {
+      get(target, k) {
+        if (k in target) return target[k];
+        return (...args) => { e.ops.push({ op: k, args, fill: target.fillStyle }); };
+      },
+      set(target, k, v) { target[k] = v; return true; },
+    });
+    return e;
+  };
+  for (const m of html.matchAll(/<(input|select|button|div|canvas|ul|textarea|span)\b[^>]*\bid="([^"]+)"[^>]*>/g)) {
+    const e = els[m[2]] = element();
+    e.id = m[2];
+    let text = "";
+    Object.defineProperty(e, "textContent", { get() { return text; }, set(v) { text = v; if (v === "") e.children = []; } });
+    e.type = (m[0].match(/\btype="([^"]+)"/) || [])[1] || "";
+    e.value = (m[0].match(/\bvalue="([^"]*)"/) || [])[1] || "";
+    e.checked = /\bchecked\b/.test(m[0]);
+    if (m[1] === "select") {
+      const rest = html.slice(m.index, html.indexOf("</select>", m.index));
+      const opts = [...rest.matchAll(/<option\b[^>]*>/g)].map((o) => o[0]);
+      const chosen = opts.find((o) => /\bselected\b/.test(o)) || opts[0];
+      e.value = chosen.match(/\bvalue="([^"]*)"/)[1];
+    }
+  }
+  const storage = new Map();
+  if (saved) storage.set("aozora-orb-viewer.settings", JSON.stringify(saved));
+  const dark = new Set();
+  let currentCfg;
+  const layout = { indexPages: (p) => p };
+  let frames = [], now = 0;
+  const catalog = Array.from({ length: 30 }, (_, i) => ({ title: "作品" + i, reading: "", author: "作者", kana: "", path: "1/" + i, kana_type: "" }));
+  let loads = 0;
+  const document = {
+    getElementById: (id) => els[id],
+    createElement: element,
+    querySelectorAll: () => Object.values(els),
+    fonts: { ready: Promise.resolve() },
+    body: { style: {}, classList: { add() {}, remove() {} } },
+    documentElement: { clientWidth: 400, clientHeight: 800, style: { setProperty() {} },
+      classList: { toggle(k, on) { if (on) dark.add(k); else dark.delete(k); }, contains: (k) => dark.has(k) } },
+  };
+  const context = {
+    document, window: {}, Aozora: A, Orb: O, console, setTimeout, clearTimeout,
+    devicePixelRatio: 1, addEventListener() {}, matchMedia: () => ({ matches: systemDark, addEventListener() {} }),
+    localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
+    requestAnimationFrame: (fn) => { frames.push(fn); },
+    performance: { now: () => now },
+    Layout: layout,
+  };
+  // 表示するページの flow を返す
+  layout.build = (stage, chunks, c) => {
+    currentCfg = c; stage.style.background = c.bg; stage.style.color = c.fg;
+    const f = element(); return [f];
+  };
+  layout.paginate = (stage, fs) => [0, 1].map(() => ({ flow: fs[0] }));
+  layout.show = () => ({ cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]) });
+  vm.createContext(context);
+  vm.runInContext(read("search.js"), context);
+  const searchApi = context.AozoraSearch;
+  context.AozoraSearch = { ...searchApi, loadIndex: async () => { loads++; return catalog; } };
+  vm.runInContext(read("app.js"), context);
+  const settle = async () => { await new Promise((r) => setImmediate(r)); };
+  await settle();
+  return {
+    els, dark, storage,
+    cfg: () => currentCfg,
+    loads: () => loads,
+    async change(id, value) {
+      if (typeof value === "boolean") els[id].checked = value; else els[id].value = value;
+      for (const fn of els[id].listeners.change || []) fn();
+      await settle();
+    },
+    async seek(t) {
+      els.restart.onclick();
+      els.play.onclick();
+      now += t * 1000;
+      const fs = frames; frames = [];
+      for (const f of fs) f(now);
+      els.play.onclick();
+    },
+  };
+}
+
+test("既定のダーク: 黒地に白の文字、玉の中も白い文字", async () => {
+  const v = await viewer(null, false);
+  assert.equal(v.els.theme.value, "dark");
+  assert.ok(v.dark.has("dark"));
+  const c = v.cfg();
+  assert.deepEqual([c.bg, c.fg, c.orbFill, c.orbColor, c.keepRead], ["#000000", "#ffffff", "#3566cc", "#ffffff", true]);
+  assert.equal(v.els.stage.style.background, "#000000");
+  assert.equal(v.els.stage.style.color, "#ffffff");
+  assert.equal(v.storage.has("aozora-orb-viewer.settings"), false);
+
+  const passes = O.buildPasses({ cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]) }, c);
+  await v.seek(passes[1].t0 + passes[1].dur / 2);
+  assert.ok(v.els.mask.ctx && v.els.mask.ops.some((o) => o.op === "fillRect"));
+  assert.ok(v.els.top.ops.some((o) => o.op === "clearRect" && o.args.length === 4));
+  const end = O.pageDuration(passes);
+  await v.seek(end + 0.05);
+  assert.deepEqual(v.els.mask.ops.at(-1).op, "clearRect");
+  assert.deepEqual(v.els.mask.ops.at(-1).args, [0, 0, 400, 800]);
+  assert.equal(v.els.inkclip.style.display, "none");
+
+  await v.change("keepRead", false);
+  await v.seek(end + 0.05);
+  assert.equal(v.els.mask.ops.at(-1).op, "fillRect");
+  assert.equal(JSON.parse(v.storage.get("aozora-orb-viewer.settings")).keepRead, false);
+});
+
+test("玉の色: ダークとライトの両方で変更でき、保存した色は残る", async () => {
+  const v = await viewer();
+  assert.equal(v.els.orbFill.type, "color");
+  for (const theme of ["dark", "light"]) {
+    await v.change("theme", theme);
+    assert.equal(v.cfg().orbFill, theme === "dark" ? "#3566cc" : "#0000ff");
+    await v.change("orbFill", "#198754");
+    assert.equal(v.cfg().orbFill, "#198754");
+    const p = O.buildPasses({ cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]) }, v.cfg())[0];
+    await v.seek(p.t0 + p.dur / 2);
+    assert.ok(v.els.orbc.ops.some((o) => o.op === "fill" && o.fill === "rgba(25,135,84,0.8)"));
+  }
+  const saved = JSON.parse(v.storage.get("aozora-orb-viewer.settings"));
+  assert.equal(saved.orbFill, "#198754");
+  assert.equal((await viewer(saved)).cfg().orbFill, "#198754");
+
+  const old = await viewer({ theme: "light", bg: "#ffffff", fg: "#222222", orbColor: "#ff5000", maskColor: "#202020" });
+  assert.deepEqual([old.els.theme.value, old.cfg().bg, old.cfg().fg, old.cfg().orbFill, old.cfg().keepRead],
+    ["light", "#ffffff", "#222222", "#0000ff", true]);
+  const oldDark = await viewer({ theme: "dark", bg: "#000000", fg: "#ffffff", orbColor: "#ffb000", maskColor: "#3a3a3a" });
+  assert.equal(oldDark.cfg().orbColor, "#ffb000");
+});
+
+test("玉が通った半分を残す: 文単位で逆と普通", () => {
+  for (const order of ["sentence", "normal"]) {
+    const page = { cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]) };
+    const c = { ...O.DEFAULTS, order };
+    const passes = O.buildPasses(page, c);
+    assert.deepEqual(O.revealed(page, passes, 0, c), []);
+    const p = passes[0], s = p.show[0], col = cols[s.c];
+    const mid = O.revealed(page, passes, p.t0 + p.dur / 2, c);
+    assert.equal(mid.length, 1);
+    assert.ok(mid[0].bottom - mid[0].top > 0 && mid[0].bottom - mid[0].top < col.bottom - col.top);
+    const after = O.revealed(page, passes, p.t0 + p.dur + 0.01, c);
+    assert.deepEqual(after, [{ left: col.left, right: col.baseLeft + (col.baseRight - col.baseLeft) / 2, top: col.top, bottom: col.bottom }].map((a) =>
+      s.side === "left" ? a : { ...a, left: a.right, right: col.right }));
+    assert.deepEqual(O.revealed(page, passes, p.t0 + p.dur / 2, { ...c, keepRead: false }), []);
+  }
+});
+
+test("作品一覧: 全作品から重複なしでランダムに10件選ぶ", () => {
+  const list = S.parseIndex(zlib.gunzipSync(fs.readFileSync(new URL("../index.tsv.gz", import.meta.url))).toString());
+  const picked = S.randomWorks(list);
+  assert.equal(picked.length, 10);
+  assert.equal(new Set(picked.map((w) => w.path)).size, 10);
+  assert.ok(picked.every((w) => list.includes(w)));
+  const small = Array.from({ length: 30 }, (_, i) => ({ title: String(i) }));
+  const copy = [...small];
+  assert.deepEqual(S.randomWorks(small, 50).sort((a, b) => Number(a.title) - Number(b.title)), small);
+  assert.deepEqual(small, copy);
+  assert.deepEqual(S.randomWorks([]), []);
+  // 一覧の最初と最後からも選ばれる
+  const original = Math.random;
+  try {
+    let values = [0, 0.999999];
+    Math.random = () => values.shift();
+    assert.deepEqual(S.randomWorks(list, 2), [list[0], list[list.length - 1]]);
+  } finally { Math.random = original; }
+});
+
+test("ランダムに10件: 検索語に関係なく全作品から表示し直す", async () => {
+  const v = await viewer();
+  v.els.q.value = "存在しない検索語";
+  await v.els.randomWorks.onclick();
+  assert.equal(v.els.results.children.length, 10);
+  assert.match(v.els.searchStatus.textContent, /30 作品からランダムに 10 件/);
+  await v.els.randomWorks.onclick();
+  assert.equal(v.els.results.children.length, 10);
+  assert.equal(v.loads(), 1);
 });

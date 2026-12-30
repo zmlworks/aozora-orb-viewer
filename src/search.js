@@ -34,6 +34,16 @@
     return hits.sort((a, b) => a[0] - b[0]).slice(0, limit).map((h) => h[1]);
   }
 
+  // 全作品から重複なしで選ぶ。
+  function randomWorks(list, count = 10) {
+    const picked = [], n = Math.min(count, list.length), seen = new Set();
+    while (picked.length < n) {
+      const i = Math.floor(Math.random() * list.length);
+      if (!seen.has(i)) { seen.add(i); picked.push(list[i]); }
+    }
+    return picked;
+  }
+
   let memory = null;   // Cache API が使えないときの控え（この画面を開いているあいだだけ）
   async function gunzip(buf) {
     return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
@@ -68,5 +78,5 @@
     return Aozora.decode(await res.arrayBuffer()).text;
   }
 
-  globalThis.AozoraSearch = { INDEX_URL, parseIndex, textUrl, norm, search, loadIndex, fetchText };
+  globalThis.AozoraSearch = { INDEX_URL, parseIndex, textUrl, norm, search, randomWorks, loadIndex, fetchText };
 })();

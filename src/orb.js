@@ -6,7 +6,7 @@
   const DEFAULTS = {
     width: 1280, height: 720, fontSize: 32, lineHeight: 1.6, margin: 48,
     font: "serif", bg: "#ffffff", fg: "#111111", tcy: true, keepTitle: true,
-    orbAll: true, pastel: true, dot: true, order: "sentence", hideSide: "right",
+    orbAll: true, keepRead: true, pastel: true, dot: true, order: "sentence", hideSide: "right",
     speed: 190, orbScale: 1.7, pause: 100, turnPause: 800, fps: 30, ratio: 50,
     orbFill: "#0000ff", orbAlpha: 80, orbColor: "#ff5000", maskColor: "#202020",
   };
@@ -135,6 +135,35 @@
     return null;
   }
 
+  // 玉が通った半分を残す範囲。時間だけで決めるので、最初からやり直せばまた隠れる。
+  function revealed(page, passes, t, cfg) {
+    const out = [];
+    if (!cfg.keepRead) return out;
+    const bands = page.bands || (page.bands = bandsOf(page, cfg)), frac = cfg.ratio / 100;
+    for (const p of passes) {
+      if (t <= p.t0) break;
+      const done = t >= p.t0 + p.dur, orb = done ? null : orbAt([p], t);
+      for (const s of p.show) {
+        const c = page.cols[s.c], seg = (s.c === p.a ? p.sa : p.sb);
+        let top = c.top, bottom = c.bottom;
+        if (seg) {
+          const mid = (seg.top + seg.bottom) / 2;
+          const band = bands[s.c].find((b) => b.top <= mid && mid <= b.bottom);
+          top = band ? band.top : seg.top; bottom = band ? band.bottom : seg.bottom;
+        }
+        if (orb) {
+          if (p.dir < 0) top = Math.max(top, orb.y);
+          else bottom = Math.min(bottom, orb.y);
+        }
+        if (bottom <= top) continue;
+        const { leftEnd, rightStart } = splits(c, frac);
+        out.push({ left: s.side === "left" ? c.left : rightStart, right: s.side === "left" ? leftEnd : c.right, top, bottom });
+      }
+    }
+    return out;
+  }
+  const pageDone = (passes, t) => passes.length > 0 && t >= pageDuration(passes);
+
   // ---- 合成 ----
   // page: { base: RGBA, ink: RGBA（文字色を orbColor にしたもの）, w, h, cols, sents, sentOffset }
   // 列ごとに、文の切れ目で区切った帯を作り、帯の色を決める。文と文のあいだ・列の端までは、となりの文の色で埋める。
@@ -214,6 +243,17 @@
         }
       }
     });
+    // 玉が通ったところは、マスクを外して元の文字色で残す。
+    if (cfg.keepRead) {
+      if (pageDone(passes, t)) out.set(base);
+      else for (const a of revealed(page, passes, t, cfg)) {
+        for (let y = Math.max(0, Math.round(a.top)); y < Math.min(h, Math.round(a.bottom)); y++)
+          for (let x = Math.max(0, Math.round(a.left)); x < Math.min(w, Math.round(a.right)); x++) {
+            const k = (y * w + x) * 4;
+            out.set(base.subarray(k, k + 4), k);
+          }
+      }
+    }
     if (!orb) return out;
     // 玉（半透明の円）を重ね、円の中の見えている字をきらめきの色にし、中心に点を置く。
     const [fr, fg, fb] = rgb(cfg.orbFill), fa = (cfg.orbAlpha / 100) * orb.opacity;
@@ -268,5 +308,5 @@
     return out;
   }
 
-  globalThis.Orb = { PASTEL, DEFAULTS, sentenceEnds, splitSentences, buildPasses, pageDuration, orbAt, bandsOf, splits, compose };
+  globalThis.Orb = { PASTEL, DEFAULTS, revealed, pageDone, sentenceEnds, splitSentences, buildPasses, pageDuration, orbAt, bandsOf, splits, compose };
 })();

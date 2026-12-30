@@ -3,9 +3,9 @@
   const $ = (id) => document.getElementById(id);
   const SAMPLE = "羅生門\n芥川龍之介\n\n-------------------------------------------------------\n【テキスト中に現れる記号について】\n《》：ルビ\n｜：ルビの付く文字列の始まりを特定する記号\n［＃］：入力者注　主に外字の説明や、傍点の位置の指定\n-------------------------------------------------------\n\n　ある日の暮方の事である。一人の下人が、羅生門の下で雨やみを待っていた。\n\n　広い門の下には、この男のほかに誰もいない。ただ、所々丹塗の剥げた、大きな円柱に、蟋蟀が一匹とまっている。羅生門が、朱雀大路にある以上は、この男のほかにも、雨やみをする市女笠や揉烏帽子が、もう二三人はありそうなものである。それが、この男のほかには誰もいない。\n\n　何故かと云うと、この二三年、京都には、地震とか辻風とか火事とか饑饉とか云う災がつづいて起った。そこで洛中のさびれ方は一通りではない。旧記によると、仏像や仏具を打砕いて、その丹がついたり、金銀の箔がついたりした木を、路ばたにつみ重ねて、薪の料に売っていたと云う事である。洛中がその始末であるから、羅生門の修理などは、元より誰も捨てて顧る者がなかった。するとその荒れ果てたのをよい事にして、狐狸が棲む。盗人が棲む。とうとうしまいには、引取り手のない死人を、この門へ持って来て、棄てて行くと云う習慣さえ出来た。そこで、日の目が見えなくなると、誰でも気味を悪るがって、この門の近所へは足ぶみをしない事になってしまったのである。\n\n　その代りまた鴉がどこからか、たくさん集って来た。昼間見ると、その鴉が何羽となく輪を描いて、高い鴟尾のまわりを啼きながら、飛びまわっている。ことに門の上の空が、夕焼けであかくなる時には、それが胡麻をまいたようにはっきり見えた。鴉は、もちろん、門の上にある死人の肉を、啄みに来るのである。――もっとも今日は、刻限が遅いせいか、一羽も見えない。ただ、所々、崩れかかった、そうしてその崩れ目に長い草のはえた石段の上に、鴉の糞が、点々と白くこびりついているのが見える。下人は七段ある石段の一番上の段に、洗いざらした紺の襖の尻を据えて、右の頬に出来た、大きな面皰を気にしながら、ぼんやり、雨のふるのを眺めていた。\n\n　作者はさっき、「下人が雨やみを待っていた」と書いた。しかし、下人は雨がやんでも、格別どうしようと云う当てはない。ふだんなら、もちろん、主人の家へ帰る可き筈である。所がその主人からは、四五日前に暇を出された。前にも書いたように、当時京都の町は一通りならず衰微していた。今この下人が、永年、使われていた主人から、暇を出されたのも、実はこの衰微の小さな余波にほかならない。だから「下人が雨やみを待っていた」と云うよりも「雨にふりこめられた下人が、行き所がなくて、途方にくれていた」と云う方が、適当である。その上、今日の空模様も少なからず、この平安朝の下人の Sentimentalisme に影響した。申の刻下りからふり出した雨は、いまだに上がるけしきがない。そこで、下人は、何を措いても差当り明日の暮しをどうにかしようとして――云わばどうにもならない事を、どうにかしようとして、とりとめもない考えをたどりながら、さっきから朱雀大路にふる雨の音を、聞くともなく聞いていたのである。\n";
   const KEY = "aozora-orb-viewer";
-  const CHECKS = ["keepTitle", "ruby", "tcy", "orbAll", "pastel", "dot"];
+  const CHECKS = ["keepTitle", "ruby", "keepRead", "tcy", "orbAll", "pastel", "dot"];
   const NUMS = ["fontSize", "lineHeight", "margin", "ratio", "speed", "orbScale", "pause", "turnPause"];
-  const STRS = ["font", "bg", "fg", "orbColor", "order", "hideSide", "maskColor", "theme"];
+  const STRS = ["font", "bg", "fg", "orbColor", "orbFill", "order", "hideSide", "maskColor", "theme"];
 
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(KEY + "." + k)); } catch { return null; } },
@@ -31,8 +31,8 @@
     store.set("settings", s);
   }
   // 配色: ライトは今までの色。ダークは黒地に白の文字。色の欄が反対の配色の既定のままなら、その配色の既定に替える（自分で選んだ色は残す）。
-  const LIGHT = { bg: "#ffffff", fg: "#111111", orbColor: "#ff5000", maskColor: "#202020" };
-  const DARK = { bg: "#000000", fg: "#ffffff", orbColor: "#ffb000", maskColor: "#3a3a3a", orbFill: "#4d7cff" };
+  const LIGHT = { bg: "#ffffff", fg: "#111111", orbColor: "#ff5000", maskColor: "#202020", orbFill: "#0000ff" };
+  const DARK = { bg: "#000000", fg: "#ffffff", orbColor: "#ffffff", maskColor: "#3a3a3a", orbFill: "#3566cc" };
   const systemDark = matchMedia("(prefers-color-scheme: dark)");
   function applyTheme(force) {
     const dark = $("theme").value !== "light" && ($("theme").value !== "auto" || systemDark.matches);
@@ -49,13 +49,12 @@
     const D = Orb.DEFAULTS;
     cfg = { ...D, width: document.documentElement.clientWidth, height: document.documentElement.clientHeight,
       font: $("font").value, fontSize: num("fontSize", D.fontSize), lineHeight: num("lineHeight", D.lineHeight),
-      margin: num("margin", D.margin), bg: $("bg").value, fg: $("fg").value, orbColor: $("orbColor").value,
+      margin: num("margin", D.margin), bg: $("bg").value, fg: $("fg").value, orbColor: $("orbColor").value, orbFill: $("orbFill").value, keepRead: $("keepRead").checked,
       tcy: $("tcy").checked, keepTitle: $("keepTitle").checked, ruby: $("ruby").checked,
       orbAll: $("orbAll").checked, pastel: $("pastel").checked, dot: $("dot").checked, order: $("order").value, hideSide: $("hideSide").value,
       ratio: Math.max(50, Math.min(90, num("ratio", 50))), speed: num("speed", 190), orbScale: num("orbScale", 1.7),
       pause: num("pause", 0), turnPause: num("turnPause", 0), maskColor: $("maskColor").value };
     cfg.dark = document.documentElement.classList.contains("dark");
-    if (cfg.dark) cfg.orbFill = DARK.orbFill;
     document.body.style.background = cfg.bg;
     document.documentElement.style.setProperty("--ink", cfg.orbColor);
   }
@@ -137,7 +136,13 @@
       }
       g.restore();
     };
+    if (cfg.keepRead && Orb.pageDone(passes, time)) return;
+    const areas = Orb.revealed(info, passes, time, cfg);
+    const reveal = (g) => {
+      for (const a of areas) g.clearRect(a.left, a.top, a.right - a.left, a.bottom - a.top);
+    };
     cols.forEach((c, ci) => paint(mc, ci));
+    reveal(mc);
     if (!orb) return;
     punch(mc);
 
@@ -150,6 +155,7 @@
     inkclip.style.opacity = orb.opacity;
 
     cols.forEach((c, ci) => paint(tc, ci));
+    reveal(tc);
     punch(tc);
     if (cfg.dot) {
       tc.globalAlpha = orb.opacity;
@@ -226,17 +232,17 @@
 
   // ---- 青空文庫から探す ----
   let index = null;
-  async function find(refresh = false) {
+  async function find(refresh = false, random = false) {
     const q = $("q").value.trim();
     $("results").textContent = "";
-    if (!q && !refresh) return;
+    if (!q && !refresh && !random) return;
     $("searchStatus").textContent = index && !refresh ? "" : "作品一覧を読み込んでいます…";
     try {
       if (!index || refresh) index = await AozoraSearch.loadIndex(refresh);
     } catch (e) { $("searchStatus").textContent = e.message; return; }
-    if (!q) { $("searchStatus").textContent = "作品一覧を更新しました（" + index.length + " 作品）"; return; }
-    const hits = AozoraSearch.search(index, q);
-    $("searchStatus").textContent = hits.length ? hits.length + " 件" + (hits.length >= 50 ? "まで表示" : "") : "見つかりませんでした";
+    if (!q && !random) { $("searchStatus").textContent = "作品一覧を更新しました（" + index.length + " 作品）"; return; }
+    const hits = random ? AozoraSearch.randomWorks(index, 10) : AozoraSearch.search(index, q);
+    $("searchStatus").textContent = random && hits.length ? index.length.toLocaleString("ja-JP") + " 作品からランダムに " + hits.length + " 件" : hits.length ? hits.length + " 件" + (hits.length >= 50 ? "まで表示" : "") : "見つかりませんでした";
     for (const w of hits) {
       const li = document.createElement("li"), b = document.createElement("button");
       b.type = "button";
@@ -244,6 +250,7 @@
       b.onclick = () => openAozora(w);
       li.appendChild(b); $("results").appendChild(li);
     }
+    $("results").scrollTop = 0;
   }
   async function openAozora(w) {
     $("searchStatus").textContent = "「" + w.title + "」を読み込んでいます…";
@@ -255,6 +262,7 @@
     } catch (e) { $("searchStatus").textContent = e.message; }
   }
   $("find").onclick = () => find();
+  $("randomWorks").onclick = () => find(false, true);
   $("refreshIndex").onclick = () => find(true);
   $("q").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); find(); } };
 

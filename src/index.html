@@ -21,7 +21,8 @@
     <button id="close">閉じる</button>
   </div>
   <fieldset><legend>青空文庫から探す</legend>
-    <div class="row"><input type="search" id="q" placeholder="題名か作者（かなでも）"><button id="find">探す</button><button id="refreshIndex" title="作品一覧を取り直す">一覧を更新</button></div>
+    <div class="row"><input type="search" id="q" placeholder="題名か作者（かなでも）"><button id="find">探す</button></div>
+    <div class="row"><button id="randomWorks">ランダムに10件</button><button id="refreshIndex" title="作品一覧を取り直す">一覧を更新</button></div>
     <div id="searchStatus" class="note"></div>
     <ul id="results"></ul>
   </fieldset>
@@ -38,11 +39,13 @@
     <div class="row"><label>列の間隔 <input type="number" id="lineHeight" min="1" max="4" step="0.1" value="1.6"></label>
       <label>余白 <input type="number" id="margin" min="0" max="300" value="48"></label></div>
     <div class="row"><label>配色 <select id="theme"><option value="dark" selected>ダーク</option><option value="light">ライト</option><option value="auto">自動（端末に合わせる）</option></select></label></div>
-    <div class="row"><label>背景 <input type="color" id="bg" value="#ffffff"></label><label>文字色 <input type="color" id="fg" value="#111111"></label>
-      <label>玉の中の文字色 <input type="color" id="orbColor" value="#ff5000"></label></div>
+    <div class="row"><label>背景 <input type="color" id="bg" value="#000000"></label><label>文字色 <input type="color" id="fg" value="#ffffff"></label></div>
+    <div class="row"><label>玉の色 <input type="color" id="orbFill" value="#3566cc"></label>
+      <label>玉の中の文字色 <input type="color" id="orbColor" value="#ffffff"></label></div>
   </fieldset>
   <fieldset><legend>玉モード</legend>
     <div class="row"><label><input type="checkbox" id="orbAll" checked> 全行を隠して、玉のところだけ見せる</label></div>
+    <div class="row"><label><input type="checkbox" id="keepRead" checked> 玉が通った文字を残す</label></div>
     <div class="row"><label><input type="checkbox" id="pastel" checked> 1 文ごとに 5 色のパステル</label><label><input type="checkbox" id="dot" checked> 中心に点を出す</label></div>
     <div class="row"><label>進み方 <select id="order"><option value="sentence">右から左・文単位で逆</option><option value="normal">右から左・普通に上から下</option></select></label></div>
     <div class="row"><label>最初に隠す側 <select id="hideSide"><option value="left">左半分を隠す</option><option value="right" selected>右半分を隠す</option></select></label>
@@ -51,7 +54,7 @@
       <label>玉の大きさ <input type="number" id="orbScale" min="0.5" max="3" step="0.1" value="1.7"></label></div>
     <div class="row"><label>次までの間 ms <input type="number" id="pause" min="0" max="5000" step="50" value="100"></label>
       <label>ページ送りの間 ms <input type="number" id="turnPause" min="0" max="10000" step="100" value="800"></label></div>
-    <div class="row"><label>マスクの色（パステル以外） <input type="color" id="maskColor" value="#202020"></label></div>
+    <div class="row"><label>マスクの色（パステル以外） <input type="color" id="maskColor" value="#3a3a3a"></label></div>
   </fieldset>
   <p class="note">スペース: 再生・一時停止　←: 次のページ　→: 前のページ　本文を押しても再生・一時停止できます。</p>
 </div>

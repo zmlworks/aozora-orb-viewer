@@ -322,7 +322,7 @@ test("文の区切り: ルビ・注記・見出し・字下げを含む青空文
 // 画面の設定処理を、簡単な DOM の代わりで動かす。
 import fs from "node:fs";
 import vm from "node:vm";
-async function viewer(saved = null, systemDark = false) {
+async function viewer(saved = null, systemDark = false, custom = null) {
   const read = (f) => fs.readFileSync(new URL("../src/" + f, import.meta.url), "utf8");
   const html = read("index.html"), els = {};
   const element = () => {
@@ -390,7 +390,7 @@ async function viewer(saved = null, systemDark = false) {
     const f = element(); return [f];
   };
   layout.paginate = (stage, fs) => [0, 1].map(() => ({ flow: fs[0] }));
-  layout.show = () => ({ cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]) });
+  layout.show = () => custom ? { ...custom } : ({ cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]) });
   vm.createContext(context);
   vm.runInContext(read("search.js"), context);
   const searchApi = context.AozoraSearch;
@@ -651,7 +651,7 @@ test("文を押す: 押した位置の文と、その文の最初の時刻（両
   const right1 = np.find((p) => p.show.some((s) => s.c === 1 && s.side === "right"));
   const t1 = O.sentStart(page, np, 1, nc);
   assert.ok(t1 >= right1.t0 && t1 < right1.t0 + right1.dur);
-  assert.ok(Math.abs(O.orbAt(np, t1 + 1e-6).y - 210) < 2, "文 1 の上端に玉が来る");
+  assert.ok(Math.abs(O.orbAt(np, t1 + 1e-6).y + right1.D / 2 - 210) < 0.01, "文 1 の上端に玉の下端が来る");
 
   // 画面での押し方
   const v = await viewer();
@@ -720,4 +720,112 @@ test("ページ送りの前にマスクを外す: 既定はオフ、オンなら
   assert.equal(again.cfg().unmaskSec, 4);
   await again.change("unmaskSec", "99");
   assert.equal(again.cfg().unmaskSec, 30);
+});
+
+test("玉は文字の外側から入り、反対側の外側まで動く（両方向・2列・長い空白）", () => {
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 0.001, a + " != " + b);
+  const page = twoSents();
+  for (const order of ["sentence", "normal"]) {
+    const c = { ...cfg, order };
+    const passes = O.buildPasses(page, c);
+    for (const p of passes) {
+      const R = p.D / 2;
+      const relevant = page.chars.filter((ch) => p.show.some((s) => ch.right > cols[s.c].left && ch.left < cols[s.c].right) && ch.bottom > p.top && ch.top < p.bottom);
+      const top = Math.min(...relevant.map((ch) => ch.top));
+      const bottom = Math.max(...relevant.map((ch) => ch.bottom));
+      const a = O.orbAt(passes, p.t0), z = O.orbAt(passes, p.t0 + p.dur - 1e-7);
+      assert.ok(O.activeSent(page, a) >= 0);
+      assert.ok(O.activeSent(page, z) >= 0);
+      if (order === "sentence") {
+        close(a.y - R, bottom);
+        close(z.y + R, top);
+        assert.equal(O.activeSent(page, a), p.sent);
+        assert.equal(O.activeSent(page, z), p.sent);
+      } else {
+        close(a.y + R, top);
+        close(z.y - R, bottom);
+      }
+      close(p.dur, Math.max(0.3, (bottom - top + p.D) / c.speed));
+    }
+    close(O.pageDuration(passes), passes.at(-1).t0 + passes.at(-1).dur);
+  }
+
+  const one = { cols: [cols[0]], sents: [[{ c: 0, top: 60, bottom: 90 }], [{ c: 0, top: 500, bottom: 530 }]],
+    chars: [{ left: 304, right: 336, top: 60, bottom: 90, em: 32 }, { left: 304, right: 336, top: 500, bottom: 530, em: 32 }] };
+  for (const order of ["sentence", "normal"]) {
+    const passes = O.buildPasses(one, { ...cfg, order });
+    for (const p of passes) {
+      const R = p.D / 2;
+      const a = O.orbAt(passes, p.t0);
+      if (p.legs.length === 2) {
+        assert.deepEqual(p.legs, [{ top: 60 - R, bottom: 90 + R }, { top: 500 - R, bottom: 530 + R }]);
+        close(p.dur, (60 + 2 * p.D) / cfg.speed);
+        const jump = O.orbAt(passes, p.t0 + p.dur / 2);
+        if (order === "normal") close(jump.y + R, 500);
+        else close(jump.y - R, 90);
+      } else {
+        const seg = one.sents[p.sent][0];
+        close(a.y - R, seg.bottom);
+        close(O.orbAt(passes, p.t0 + p.dur - 1e-7).y + R, seg.top);
+      }
+      assert.ok(O.activeSent(one, a) >= 0);
+    }
+  }
+  // 玉が大きいとき、隣り合う区間の広がりが重なれば続けて進み、戻らない。
+  const near = { cols: [cols[0]], sents: [], chars: [
+    { left: 304, right: 336, top: 60, bottom: 90, em: 32 },
+    { left: 304, right: 336, top: 200, bottom: 230, em: 32 }] };
+  const big = O.buildPasses(near, { ...cfg, order: "normal", orbScale: 3 })[0];
+  assert.deepEqual(big.legs, [{ top: 60 - big.D / 2, bottom: 230 + big.D / 2 }]);
+});
+
+test("文の入口・出口でもその文を選び、押した文は玉の端が触れるところから始まる", async () => {
+  const page = twoSents();
+  const nc = { ...cfg, order: "normal" };
+  const np = O.buildPasses(page, nc);
+  const col1 = np.find((p) => p.show.length === 2 && p.show[0].c === 1);
+  const R = col1.D / 2;
+  const at = (y) => ({ ...col1, y });
+  assert.equal(O.activeSent(page, O.orbAt(np, col1.t0)), 0);
+  assert.equal(O.activeSent(page, at(210 - R - 10)), 0);
+  assert.equal(O.activeSent(page, at(210 - R)), 1);
+  assert.equal(O.activeSent(page, O.orbAt(np, col1.t0 + col1.dur - 1e-6)), 1);
+
+  for (const i of [0, 1]) {
+    const t = O.sentStart(page, np, i, nc), o = O.orbAt(np, t);
+    const expected = page.sents[i][0].top - o.D / 2;
+    assert.ok(Math.abs(o.y - expected) < 0.001, "文 " + i + ": " + o.y + " / " + expected);
+    assert.equal(O.activeSent({ ...page, picked: { i, t0: o.t0 } }, o), i);
+  }
+  // 最初の空白を飛ばした後の文も、玉の端がその文に触れる時刻から始まる。
+  const gap = { cols: [cols[0]],
+    sents: [[{ c: 0, top: 60, bottom: 90 }], [{ c: 0, top: 500, bottom: 530 }]],
+    chars: [{ left: 304, right: 336, top: 60, bottom: 90, em: 32 }, { left: 304, right: 336, top: 500, bottom: 530, em: 32 }] };
+  const gp = O.buildPasses(gap, nc);
+  const go = O.orbAt(gp, O.sentStart(gap, gp, 1, nc));
+  assert.ok(Math.abs(go.y + go.D / 2 - 500) < 0.001);
+  assert.equal(O.activeSent(gap, go), 1);
+
+
+
+  // 普通の順の画面でも、押した文を白くし、その文をもう一度押すと止まる。
+  const v = await viewer(null, false, twoSents());
+  await v.change("order", "normal");
+  const tap = (x, y) => {
+    v.event("pointerdown", { clientX: x, clientY: y });
+    v.event("pointerup", { clientX: x, clientY: y });
+    v.event("click", { clientX: x, clientY: y });
+  };
+  tap(260, 400);
+  const passes = O.buildPasses(page, v.cfg());
+  const orb = O.orbAt(passes, O.sentStart(page, passes, 1, v.cfg()));
+  assert.equal(v.els.inkclip.style.clipPath, `circle(${orb.D / 2}px at ${orb.cx}px ${orb.y}px)`);
+  assert.equal(v.els.inkclip.style.opacity, undefined);
+  const expectedBands = O.sentBands(page).flatMap((bs, c) => bs.filter((b) => b.i !== 1).map((b) => (cols[c].right - cols[c].left + 2) + "px " + (b.bottom - b.top) + "px")).join(",");
+  assert.equal(v.els.greyclip.style.maskSize, expectedBands);
+  const frames = v.frames();
+  tap(200, 100);
+  assert.equal(v.frames(), frames);
+  tap(200, 100);
+  assert.equal(v.frames(), frames + 1);
 });

@@ -153,21 +153,18 @@
     punch(mc);
 
     const [r, g, b] = [1, 3, 5].map((k) => parseInt(cfg.orbFill.slice(k, k + 2), 16));
-    oc.fillStyle = `rgba(${r},${g},${b},${(cfg.orbAlpha / 100) * orb.opacity})`;
+    oc.fillStyle = `rgba(${r},${g},${b},${cfg.orbAlpha / 100})`;
     circle(oc); oc.fill();
 
     inkclip.style.display = "";
     inkclip.style.clipPath = `circle(${orb.D / 2}px at ${orb.cx}px ${orb.y}px)`;
-    inkclip.style.opacity = orb.opacity;
     dimOthers(orb);
 
     cols.forEach((c, ci) => paint(tc, ci));
     punch(tc);
     if (cfg.dot) {
-      tc.globalAlpha = orb.opacity;
       tc.fillStyle = "#fff"; tc.beginPath(); tc.arc(orb.cx, orb.y, 3.5, 0, Math.PI * 2); tc.fill();
       tc.fillStyle = "#f00"; tc.beginPath(); tc.arc(orb.cx, orb.y, 2.5, 0, Math.PI * 2); tc.fill();
-      tc.globalAlpha = 1;
     }
   }
 
@@ -228,6 +225,8 @@
     if (i < 0) { setPlaying(!playing); return; }
     if (playing && i === Orb.activeSent(info, Orb.orbAt(passes, time))) { setPlaying(false); return; }
     time = Orb.sentStart(info, passes, i, cfg);
+    const start = Orb.orbAt(passes, time);
+    info.picked = start && start.sent === undefined ? { i, t0: start.t0 } : null;
     setPlaying(true);
     draw();
   });

@@ -147,6 +147,9 @@
     for (const ch of chars) {
       const k = inCol(ch);
       if (k < 0 || ch.right <= 0 || ch.left >= cfg.width) continue;
+      // ページの外（次のページの先頭など）の字は、いちばん近い列に吸われて文の区切りを狂わせるので入れない。
+      const cc = out[k], mid = (ch.left + ch.right) / 2;
+      if (mid < (ch.ruby ? cc.left : cc.baseLeft) - 1 || mid > (ch.ruby ? cc.right : cc.baseRight) + 1) continue;
       pageChars.push({ left: ch.left, right: ch.right, top: ch.top, bottom: ch.bottom, em: ch.em });
       if (ch.ruby) continue;
       if (!sentMap.has(ch.sent)) sentMap.set(ch.sent, new Map());

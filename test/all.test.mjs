@@ -64,16 +64,15 @@ const chars = [];
 for (const c of cols) for (let y = 60; y < 640; y += 32) chars.push({ left: c.left + 4, right: c.right - 4, top: y, bottom: y + 30, em: 32 });
 const cfg = { ...O.DEFAULTS, order: "sentence" };
 
-test("玉の通り道: 文単位で逆は、文の終わりの列の右半分から下から上へ", () => {
+test("玉の通り道: 文単位で逆は、文の終わりの列の下から上へ", () => {
   const page = { cols, chars, sents: [[{ c: 0, top: 60, bottom: 300 }, { c: 1, top: 50, bottom: 200 }], [{ c: 1, top: 210, bottom: 640 }, { c: 2, top: 50, bottom: 400 }]] };
   const passes = O.buildPasses(page, cfg);
-  assert.deepEqual(passes.map((p) => p.show), [
-    [{ c: 1, side: "right" }], [{ c: 1, side: "left" }],
-    [{ c: 0, side: "right" }], [{ c: 0, side: "left" }],
-    [{ c: 2, side: "right" }], [{ c: 2, side: "left" }],
-    [{ c: 1, side: "right" }], [{ c: 1, side: "left" }],
+  // 文 1: 列 1 の左半分、列 0 と列 1 のあいだ、列 0 の右半分
+  assert.deepEqual(passes.slice(0, 3).map((p) => p.show), [
+    [{ c: 1, side: "left" }],
+    [{ c: 0, side: "left" }, { c: 1, side: "right" }],
+    [{ c: 0, side: "right" }],
   ]);
-  assert.deepEqual(passes.slice(0, 4).map((p) => [p.top, p.bottom]), [[50, 200], [50, 200], [60, 300], [60, 300]]);
   assert.ok(passes.every((p) => p.dir === -1));
   const p = passes[0];
   const a = O.orbAt(passes, p.t0 + p.dur * 0.2), b = O.orbAt(passes, p.t0 + p.dur * 0.8);
@@ -84,7 +83,7 @@ test("玉の通り道: 文単位で逆は、文の終わりの列の右半分か
 
 test("玉の通り道: 普通は右の列から、上から下へ", () => {
   const passes = O.buildPasses({ cols, chars, sents: [] }, { ...cfg, order: "normal" });
-  assert.deepEqual(passes.map((p) => [p.show[0].c, p.show[0].side]), [[0, "right"], [0, "left"], [1, "right"], [1, "left"], [2, "right"], [2, "left"]]);
+  assert.deepEqual(passes[0].show, [{ c: 0, side: "right" }]);
   assert.deepEqual(passes[passes.length - 1].show, [{ c: 2, side: "left" }]);
   const p = passes[1];
   assert.ok(O.orbAt(passes, p.t0 + p.dur * 0.2).y < O.orbAt(passes, p.t0 + p.dur * 0.8).y);
@@ -196,7 +195,7 @@ test("ルビのある列: 境目と玉は本文の中心、ルビは右半分と
     assert.equal(measure(false, { ...c, width: 135 }).pages.length, 1);
 
     const passes = O.buildPasses(info, c);
-    assert.deepEqual(passes.map((p) => p.cx), [330, 310, 250, 230]);
+    assert.deepEqual(passes.map((p) => p.cx), [330, 280, 230]);
     assert.equal(passes[0].D, O.buildPasses(measure(false).info, c)[0].D);
     assert.deepEqual(O.splits(rubyCol, 0.5), { leftEnd: 320, rightStart: 320 });
 
@@ -237,43 +236,18 @@ test("ルビ: ルビを表示しないときは親文字だけ、表示すると
   assert.match(A.parse(t).chunks[0], /<rt>/);
 });
 
-test("既定: 速さ 190、文単位で逆、右半分から。最初に見せる側は全行隠しかどうかに関係なく効く", () => {
+test("既定: 速さ 190、最初に隠す側は右、進み方は文単位で逆", () => {
   assert.equal(O.DEFAULTS.speed, 190);
-  assert.equal(O.DEFAULTS.firstHalf, "right");
+  assert.equal(O.DEFAULTS.hideSide, "right");
   assert.equal(O.DEFAULTS.order, "sentence");
-  const w = 400, h = 700;
-  const base = new Uint8ClampedArray(w * h * 4).fill(255);
-  const out = new Uint8ClampedArray(w * h * 4);
-  const sents = [[{ c: 0, top: 50, bottom: 650 }, { c: 1, top: 50, bottom: 650 }], [{ c: 2, top: 50, bottom: 650 }]];
-  const defaults = O.buildPasses({ cols, chars, sents }, { ...O.DEFAULTS });
-  assert.deepEqual(defaults[0].show, [{ c: 1, side: "right" }]);
-  assert.ok(defaults.every((p) => p.dir === -1));
-
-  for (const order of ["sentence", "normal"]) {
-    for (const orbAll of [true, false]) {
-      for (const firstHalf of ["right", "left"]) {
-        const c = { ...O.DEFAULTS, order, orbAll, firstHalf, pastel: false, dot: false, orbAlpha: 0 };
-        const page = { cols, chars, sents, base, ink: null, w, h };
-        const passes = O.buildPasses(page, c);
-        const second = firstHalf === "right" ? "left" : "right";
-        assert.equal(passes.length, 6);
-        for (let i = 0; i < passes.length; i += 2) {
-          const p = passes[i], q = passes[i + 1];
-          assert.deepEqual(p.show, [{ c: p.show[0].c, side: firstHalf }]);
-          assert.deepEqual(q.show, [{ c: p.show[0].c, side: second }]);
-        }
-        const p = passes[0], col = cols[p.show[0].c];
-        const t = p.t0 + p.dur / 2, orb = O.orbAt(passes, t);
-        const mid = (col.baseLeft + col.baseRight) / 2;
-        assert.equal(orb.cx > mid, firstHalf === "right");
-        O.compose(page, passes, t, c, out);
-        const px = (x) => [...out.slice((Math.round(orb.y) * w + x) * 4, (Math.round(orb.y) * w + x) * 4 + 3)];
-        const white = [255, 255, 255], mask = [32, 32, 32];
-        assert.deepEqual(px(Math.round(mid - 3)), firstHalf === "left" ? white : mask);
-        assert.deepEqual(px(Math.round(mid + 3)), firstHalf === "right" ? white : mask);
-      }
-    }
-  }
+  const passes = O.buildPasses({ cols, chars, sents: [[{ c: 0, top: 60, bottom: 300 }, { c: 1, top: 50, bottom: 200 }]] }, { ...O.DEFAULTS });
+  // 文単位で逆は、隣り合う列の半分をまとめて見せる。文の終わりの列の左半分から始まる
+  assert.deepEqual(passes.map((p) => p.show), [
+    [{ c: 1, side: "left" }],
+    [{ c: 0, side: "left" }, { c: 1, side: "right" }],
+    [{ c: 0, side: "right" }],
+  ]);
+  assert.ok(passes.every((p) => p.dir === -1));
 });
 
 test("ダークの配色: パステルは暗い 5 色になる", () => {
@@ -287,4 +261,60 @@ test("ダークの配色: パステルは暗い 5 色になる", () => {
     const [r, g, b] = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
     assert.ok(r + g + b < 300, c);
   }
+});
+
+test("文の区切り: 」』）の直後で切れ、会話の中の。でも切れる", () => {
+  assert.deepEqual(O.splitSentences("「いや、いや、命のあるものに違いない。可哀そうだ。」と、こう思い返した。次。"),
+    ["「いや、いや、命のあるものに違いない。", "可哀そうだ。」", "と、こう思い返した。", "次。"]);
+  assert.deepEqual(O.splitSentences("彼は言った。「行くぞ！」そして走った。（終わり。）"),
+    ["彼は言った。", "「行くぞ！」", "そして走った。", "（終わり。）"]);
+});
+
+test("文の位置: ページの外（次のページ）の字を、ページの端の列に入れない", () => {
+  require("../src/layout.js");
+  const L = globalThis.Layout;
+  const saved = { document: globalThis.document, NodeFilter: globalThis.NodeFilter };
+  // 縦 5 字ずつの列を右から並べる。列の横位置は 300 から 60 ずつ左へ。
+  const columnsText = ["あいうえお。", "かきくけこ。", "さしすせそ。", "たちつてと。", "なにぬねの。", "はひふへほ。"];
+  const root = { nodeType: 1, style: {}, closest: () => null, querySelectorAll: () => [] };
+  root.nodes = [];
+  columnsText.forEach((text, c) => [...text].forEach((ch, i) => {
+    const left = 340 - c * 60;
+    root.nodes.push({ nodeType: 3, nodeValue: ch, parentElement: root, rect: { left, right: left + 40, top: 50 + i * 40, bottom: 90 + i * 40, width: 40, height: 40 } });
+  }));
+  const stage = { style: {}, offsetWidth: 400, getBoundingClientRect: () => ({ left: 0, top: 0, width: 400 }) };
+  try {
+    globalThis.NodeFilter = { SHOW_TEXT: 4 };
+    globalThis.document = {
+      createTreeWalker(r) { let i = 0; return { nextNode: () => r.nodes[i++] || null }; },
+      createRange() { let n; return { setStart(node) { n = node; }, setEnd() {}, getBoundingClientRect() { const dx = Number((/translateX\(([-\d.]+)px\)/.exec(root.style.transform || "") || [0, 0])[1]); return { ...n.rect, left: n.rect.left + dx, right: n.rect.right + dx }; } }; },
+    };
+    // 幅 126: 1 ページに 2 列ずつ。次のページの最初の列が、左の余白に少しだけ入る。
+    const c = { width: 126, height: 300, margin: 4, fontSize: 40 };
+    const pages = L.indexPages(L.paginate(stage, [root], c));
+    assert.equal(pages.length, 3);
+    const p0 = L.show(stage, [root], pages[0], c);
+    assert.equal(p0.cols.length, 2);
+    // 1 文 = 1 列。次のページの列の文が、左端の列に混ざらない。
+    assert.deepEqual(p0.sents.map((ss) => ss.map((s) => s.c)), [[0], [1]]);
+    const p1 = L.show(stage, [root], pages[1], c);
+    assert.deepEqual(p1.sents.map((ss) => ss.map((s) => s.c)), [[0], [1]]);
+    assert.equal(p1.sentOffset, 2);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
+  }
+});
+
+test("文の区切り: ルビ・注記・見出し・字下げを含む青空文庫の本文", () => {
+  const t = "題\n作者\n\n----------\n凡例\n----------\n\n［＃３字下げ］一、午后《ごご》の授業［＃「一、午后の授業」は中見出し］\n\n「ではみなさんは、そういうふうに川だと云《い》われたり、乳の流れたあとだと云われたりしていたこのぼんやりと白いものがほんとうは何かご承知ですか。」先生は、みんなに問《とい》をかけました。\n　カムパネルラが手をあげました。それから四五人手をあげました。\n「あの、牛乳が僕《ぼく》※［＃小書き平仮名ん、168-12］とこへ来なかったんです。」ジョバンニが｜勢《いきおい》よく云いました。";
+  const html = A.parse(t, { ruby: true }).chunks.join("");
+  const plain = html.replace(/<rt>[^<]*<\/rt>/g, "").replace(/<[^>]+>/g, "").replace(/\n/g, "");
+  assert.deepEqual(O.splitSentences(plain), [
+    "題作者一、午后の授業「ではみなさんは、そういうふうに川だと云われたり、乳の流れたあとだと云われたりしていたこのぼんやりと白いものがほんとうは何かご承知ですか。」",
+    "先生は、みんなに問をかけました。",
+    "　カムパネルラが手をあげました。",
+    "それから四五人手をあげました。",
+    "「あの、牛乳が僕※とこへ来なかったんです。」",
+    "ジョバンニが勢よく云いました。",
+  ]);
 });

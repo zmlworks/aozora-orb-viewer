@@ -6,7 +6,7 @@
   const DEFAULTS = {
     width: 1280, height: 720, fontSize: 32, lineHeight: 1.6, margin: 48,
     font: "serif", bg: "#ffffff", fg: "#111111", tcy: true, keepTitle: true,
-    orbAll: true, pastel: true, dot: true, order: "sentence", firstHalf: "right",
+    orbAll: true, pastel: true, dot: true, order: "sentence", hideSide: "right",
     speed: 190, orbScale: 1.7, pause: 100, turnPause: 800, fps: 30, ratio: 50,
     orbFill: "#0000ff", orbAlpha: 80, orbColor: "#ff5000", maskColor: "#202020",
   };
@@ -41,8 +41,16 @@
 
   // ---- 玉の通り道 ----
   // 列 cols は右から左の順。各列 { left, right, top, bottom }。
-  // 各列を「最初に見せる側」→ 反対側の順に、半分ずつたどる。
+  // 位置 p は { a, b }。a は右の列、b は左の列（番号）。a = -1 なら列 b の左半分、b = -1 なら列 a の右半分。
+  // sa・sb は、その列で玉が流れる縦の範囲（文単位のときだけ）。
   const median = (xs) => { const s = [...xs].sort((p, q) => p - q); return s[s.length >> 1]; };
+
+  function sentSteps(ss) {           // ss: 文の切れ [{ c, top, bottom }] を右から左の順に
+    const n = ss.length, st = [{ a: -1, b: ss[n - 1].c, sb: ss[n - 1] }];
+    for (let i = n - 2; i >= 0; i--) st.push({ a: ss[i].c, b: ss[i + 1].c, sa: ss[i], sb: ss[i + 1] });
+    st.push({ a: ss[0].c, b: -1, sa: ss[0] });
+    return st;
+  }
 
   // 長い空白: 字と字のあいだが 3em より空いていれば、そこは動かずに飛ぶ。
   function legsOf(chars, y0, y1) {
@@ -64,26 +72,37 @@
     const cols = page.cols;
     if (!cols.length) return [];
     const frac = cfg.ratio / 100, passes = [];
-    const sides = cfg.firstHalf === "left" ? ["left", "right"] : ["right", "left"];
-    const add = (c, e) => {
-      const C = cols[c];
-      if (!C) return;
-      const w = C.baseRight - C.baseLeft;
-      for (const side of sides) {
-        const cx = side === "right"
-          ? (C.baseLeft + w * frac + C.baseRight) / 2
-          : (C.baseLeft + C.baseRight - w * frac) / 2;
-        const show = [{ c, side }];
-        const top = e.top, bottom = e.bottom;
-        const legs = legsOf(page.chars.filter((ch) => ch.right > C.left && ch.left < C.right), top, bottom);
-        passes.push({ cx, show, legs, top, bottom });
+    const half = (c, side) => ({ c, side });
+    const add = (p) => {
+      const A = p.a >= 0 ? cols[p.a] : null, B = p.b >= 0 ? cols[p.b] : null;
+      let cx, show, e0, e1;
+      if (p.a < 0) {                                   // 列 b の左半分
+        if (!B) return;
+        const x = B.baseRight - (B.baseRight - B.baseLeft) * frac;
+        cx = (B.baseLeft + x) / 2; show = [half(p.b, "left")]; e0 = e1 = p.sb || B;
+      } else if (p.b < 0) {                            // 列 a の右半分
+        if (!A) return;
+        const x = A.baseLeft + (A.baseRight - A.baseLeft) * frac;
+        cx = (x + A.baseRight) / 2; show = [half(p.a, "right")]; e0 = e1 = p.sa || A;
+      } else {                                         // 列 a と列 b のあいだ: 右の列の左半分と左の列の右半分
+        if (!A || !B || B.baseRight > A.baseLeft + (A.baseRight - A.baseLeft) / 2) return;
+        const xA = A.baseRight - (A.baseRight - A.baseLeft) * frac, xB = B.baseLeft + (B.baseRight - B.baseLeft) * frac;
+        cx = (xA + xB) / 2; show = [half(p.a, "left"), half(p.b, "right")];
+        const ta = p.sa || A, tb = p.sb || B;
+        e0 = { top: Math.min(ta.top, tb.top), bottom: Math.max(ta.bottom, tb.bottom) };
+        e1 = e0;
       }
+      const top = Math.min(e0.top, e1.top), bottom = Math.max(e0.bottom, e1.bottom);
+      const legs = legsOf(page.chars.filter((c) => show.some((s) => c.right > cols[s.c].left && c.left < cols[s.c].right)), top, bottom);
+      passes.push({ cx, show, legs, top, bottom });
     };
     if (cfg.order === "sentence" && page.sents && page.sents.length) {
-      // 文の終わりの列から、文の始まりの列へ
-      for (const ss of page.sents) for (let i = ss.length - 1; i >= 0; i--) add(ss[i].c, ss[i]);
+      for (const ss of page.sents) for (const p of sentSteps(ss)) add(p);
     } else {
-      cols.forEach((c, i) => add(i, c));
+      const n = cols.length;
+      add({ a: 0, b: -1 });
+      for (let r = 0; r + 1 < n; r++) add({ a: r, b: r + 1 });
+      add({ a: -1, b: n - 1 });
     }
     const cw = median(cols.map((c) => c.baseRight - c.baseLeft));
     const D = (cw * 1.35 + 4) * cfg.orbScale, speed = Math.max(1, cfg.speed);
@@ -144,7 +163,8 @@
     const w = c.baseRight - c.baseLeft;
     return { leftEnd: c.baseLeft + w * frac, rightStart: c.baseRight - w * frac };
   }
-  // firstHalf: 各列で最初に見せる側。既定 right。全行を隠さないときは、玉の外の列もその側を見せる。
+  // 隠す側の指定 hideSide: 最初の列で隠す側。PC 版と同じく、列をまたぐたびに見える半分が入れ替わるので、
+  // ここでは「最初に隠す側」を選ぶ。既定 right（右半分を隠す＝左半分から）。
   function compose(page, passes, t, cfg, out) {
     const { w, h, base, ink, cols } = page;
     out.set(base);
@@ -164,7 +184,7 @@
     const cuts = cols.map((c) => splits(c, frac));
     const shown = (x, s) => s.side === "left" ? x < cuts[s.c].leftEnd : x >= cuts[s.c].rightStart;
     const covered = cols.map((c, ci) => {
-      const { leftEnd, rightStart } = cuts[ci], flip = cfg.firstHalf === "left";
+      const { leftEnd, rightStart } = cuts[ci], flip = cfg.hideSide === "right";
       const leftPart = [c.left, leftEnd], rightPart = [rightStart, c.right];
       if (!moving) return [[c.left, c.right]];                       // 間・止めているあいだは全行
       if (!orb.show.some((s) => cols[s.c] === c)) return cfg.orbAll ? [[c.left, c.right]] : [flip ? rightPart : leftPart];

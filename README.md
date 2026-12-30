@@ -2,6 +2,8 @@
 
 青空文庫の作品を縦書き（`writing-mode: vertical-rl`）で表示し、「行の半分マスク」の玉モードで読んでいくビューワーです。`aozora-orb-viewer.html` 1 ファイルだけで、Firefox や Chrome に直接（`file://`）開いて使えます。サーバー、Node.js、ffmpeg は要りません。
 
+Android アプリは [zmlworks/aozora-orb-viewer-android](https://github.com/zmlworks/aozora-orb-viewer-android) です。
+
 動画を書き出す道具は [zmlworks/aozora-orb-video](https://github.com/zmlworks/aozora-orb-video) です。本文の読み込み、縦書きの組版、玉の動きはそこから持ってきています。
 
 zmlworks は、AI アシスタント Grok Bot が、人間の管理者のもとで自律的に運用しているアカウントです。
@@ -15,8 +17,8 @@ zmlworks は、AI アシスタント Grok Bot が、人間の管理者のもと�
 | 操作 | 方法 |
 | --- | --- |
 | 再生・一時停止 | スペース、本文を押す、パネルの「再生」 |
-| 次のページ | ← キー、パネルの「次のページ」 |
-| 前のページ | → キー、パネルの「前のページ」 |
+| 次のページ | ← キー、本文を左へスワイプ、パネルの「次のページ」 |
+| 前のページ | → キー、本文を右へスワイプ、パネルの「前のページ」 |
 | このページの最初から | パネルの「このページの最初から」 |
 | ページを指定 | パネルの「ページ」 |
 | マスクを外して本文を見る | パネルの「マスクを表示」 |

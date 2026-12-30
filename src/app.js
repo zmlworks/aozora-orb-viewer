@@ -156,6 +156,7 @@
   }
   function setPlaying(on) {
     playing = on; $("play").textContent = playing ? "一時停止" : "再生";
+    if (window.AozoraAndroid) AozoraAndroid.setPlaying(playing); // Android アプリ: 再生中は画面を消さない
     if (!playing) return;
     if (time >= pageLen() && pageIndex + 1 >= pages.length) { pageIndex = 0; time = 0; showPage(); }
     lastTick = performance.now(); requestAnimationFrame(tick);
@@ -181,9 +182,26 @@
   addEventListener("click", (e) => {
     if (e.target.closest("#panel, #menu, button, input, textarea, select, label")) return;
     if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 10) return;
+    if (swiped) return;
     if (getSelection() && !getSelection().isCollapsed) return;
     setPlaying(!playing);
   });
+
+  // 横に払うとページをめくる。縦書きは右から左へ読むので、左へ払うと次のページ（← キーと同じ向き）。
+  let swipeFrom = null, swiped = false;
+  addEventListener("pointerdown", (e) => {
+    swiped = false;
+    swipeFrom = e.isPrimary && !e.target.closest("#panel, #menu") ? [e.clientX, e.clientY] : null;
+  });
+  addEventListener("pointerup", (e) => {
+    if (!swipeFrom) return;
+    const dx = e.clientX - swipeFrom[0], dy = e.clientY - swipeFrom[1];
+    swipeFrom = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 2) return;
+    swiped = true;
+    goPage(pageIndex + (dx < 0 ? 1 : -1));
+  });
+  addEventListener("pointercancel", () => { swipeFrom = null; });
 
   // ---- パネル ----
   const panel = $("panel");
@@ -208,6 +226,12 @@
       openText(r.text, f.name + "（" + r.encoding + "）");
     } catch (e) { $("info").textContent = "読めませんでした: " + e.message; panel.hidden = false; }
   }
+  // Android アプリが「アプリで開く」「共有」で受け取ったファイルを渡す入口。
+  window.aozoraOpenBytes = (name, b64) => {
+    const bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return openFile(new File([bytes], name));
+  };
   $("file").onchange = () => { if ($("file").files[0]) openFile($("file").files[0]); };
   $("loadText").onclick = () => { if ($("text").value.trim()) openText($("text").value, "貼り付けた本文"); };
   $("sample").onclick = () => { $("text").value = ""; openText(SAMPLE, "サンプル（羅生門 冒頭）"); };

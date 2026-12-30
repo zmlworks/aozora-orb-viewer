@@ -64,15 +64,16 @@ const chars = [];
 for (const c of cols) for (let y = 60; y < 640; y += 32) chars.push({ left: c.left + 4, right: c.right - 4, top: y, bottom: y + 30, em: 32 });
 const cfg = { ...O.DEFAULTS, order: "sentence" };
 
-test("玉の通り道: 文単位で逆は、文の終わりの列の下から上へ", () => {
+test("玉の通り道: 文単位で逆は、文の終わりの列の右半分から下から上へ", () => {
   const page = { cols, chars, sents: [[{ c: 0, top: 60, bottom: 300 }, { c: 1, top: 50, bottom: 200 }], [{ c: 1, top: 210, bottom: 640 }, { c: 2, top: 50, bottom: 400 }]] };
   const passes = O.buildPasses(page, cfg);
-  // 文 1: 列 1 の左半分、列 0 と列 1 のあいだ、列 0 の右半分
-  assert.deepEqual(passes.slice(0, 3).map((p) => p.show), [
-    [{ c: 1, side: "left" }],
-    [{ c: 0, side: "left" }, { c: 1, side: "right" }],
-    [{ c: 0, side: "right" }],
+  assert.deepEqual(passes.map((p) => p.show), [
+    [{ c: 1, side: "right" }], [{ c: 1, side: "left" }],
+    [{ c: 0, side: "right" }], [{ c: 0, side: "left" }],
+    [{ c: 2, side: "right" }], [{ c: 2, side: "left" }],
+    [{ c: 1, side: "right" }], [{ c: 1, side: "left" }],
   ]);
+  assert.deepEqual(passes.slice(0, 4).map((p) => [p.top, p.bottom]), [[50, 200], [50, 200], [60, 300], [60, 300]]);
   assert.ok(passes.every((p) => p.dir === -1));
   const p = passes[0];
   const a = O.orbAt(passes, p.t0 + p.dur * 0.2), b = O.orbAt(passes, p.t0 + p.dur * 0.8);
@@ -83,7 +84,7 @@ test("玉の通り道: 文単位で逆は、文の終わりの列の下から上
 
 test("玉の通り道: 普通は右の列から、上から下へ", () => {
   const passes = O.buildPasses({ cols, chars, sents: [] }, { ...cfg, order: "normal" });
-  assert.deepEqual(passes[0].show, [{ c: 0, side: "right" }]);
+  assert.deepEqual(passes.map((p) => [p.show[0].c, p.show[0].side]), [[0, "right"], [0, "left"], [1, "right"], [1, "left"], [2, "right"], [2, "left"]]);
   assert.deepEqual(passes[passes.length - 1].show, [{ c: 2, side: "left" }]);
   const p = passes[1];
   assert.ok(O.orbAt(passes, p.t0 + p.dur * 0.2).y < O.orbAt(passes, p.t0 + p.dur * 0.8).y);
@@ -195,7 +196,7 @@ test("ルビのある列: 境目と玉は本文の中心、ルビは右半分と
     assert.equal(measure(false, { ...c, width: 135 }).pages.length, 1);
 
     const passes = O.buildPasses(info, c);
-    assert.deepEqual(passes.map((p) => p.cx), [330, 280, 230]);
+    assert.deepEqual(passes.map((p) => p.cx), [330, 310, 250, 230]);
     assert.equal(passes[0].D, O.buildPasses(measure(false).info, c)[0].D);
     assert.deepEqual(O.splits(rubyCol, 0.5), { leftEnd: 320, rightStart: 320 });
 
@@ -236,13 +237,43 @@ test("ルビ: ルビを表示しないときは親文字だけ、表示すると
   assert.match(A.parse(t).chunks[0], /<rt>/);
 });
 
-test("既定: 速さ 190、最初に隠す側は右、進み方は普通（右の列の右半分から）", () => {
+test("既定: 速さ 190、文単位で逆、右半分から。最初に見せる側は全行隠しかどうかに関係なく効く", () => {
   assert.equal(O.DEFAULTS.speed, 190);
-  assert.equal(O.DEFAULTS.hideSide, "right");
-  assert.equal(O.DEFAULTS.order, "normal");
-  const passes = O.buildPasses({ cols, chars, sents: [] }, { ...O.DEFAULTS });
-  assert.deepEqual(passes[0].show, [{ c: 0, side: "right" }]);
-  assert.ok(passes.every((p) => p.dir === 1));
+  assert.equal(O.DEFAULTS.firstHalf, "right");
+  assert.equal(O.DEFAULTS.order, "sentence");
+  const w = 400, h = 700;
+  const base = new Uint8ClampedArray(w * h * 4).fill(255);
+  const out = new Uint8ClampedArray(w * h * 4);
+  const sents = [[{ c: 0, top: 50, bottom: 650 }, { c: 1, top: 50, bottom: 650 }], [{ c: 2, top: 50, bottom: 650 }]];
+  const defaults = O.buildPasses({ cols, chars, sents }, { ...O.DEFAULTS });
+  assert.deepEqual(defaults[0].show, [{ c: 1, side: "right" }]);
+  assert.ok(defaults.every((p) => p.dir === -1));
+
+  for (const order of ["sentence", "normal"]) {
+    for (const orbAll of [true, false]) {
+      for (const firstHalf of ["right", "left"]) {
+        const c = { ...O.DEFAULTS, order, orbAll, firstHalf, pastel: false, dot: false, orbAlpha: 0 };
+        const page = { cols, chars, sents, base, ink: null, w, h };
+        const passes = O.buildPasses(page, c);
+        const second = firstHalf === "right" ? "left" : "right";
+        assert.equal(passes.length, 6);
+        for (let i = 0; i < passes.length; i += 2) {
+          const p = passes[i], q = passes[i + 1];
+          assert.deepEqual(p.show, [{ c: p.show[0].c, side: firstHalf }]);
+          assert.deepEqual(q.show, [{ c: p.show[0].c, side: second }]);
+        }
+        const p = passes[0], col = cols[p.show[0].c];
+        const t = p.t0 + p.dur / 2, orb = O.orbAt(passes, t);
+        const mid = (col.baseLeft + col.baseRight) / 2;
+        assert.equal(orb.cx > mid, firstHalf === "right");
+        O.compose(page, passes, t, c, out);
+        const px = (x) => [...out.slice((Math.round(orb.y) * w + x) * 4, (Math.round(orb.y) * w + x) * 4 + 3)];
+        const white = [255, 255, 255], mask = [32, 32, 32];
+        assert.deepEqual(px(Math.round(mid - 3)), firstHalf === "left" ? white : mask);
+        assert.deepEqual(px(Math.round(mid + 3)), firstHalf === "right" ? white : mask);
+      }
+    }
+  }
 });
 
 test("ダークの配色: パステルは暗い 5 色になる", () => {

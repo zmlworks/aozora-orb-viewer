@@ -5,7 +5,7 @@
   const KEY = "aozora-orb-viewer";
   const CHECKS = ["keepTitle", "ruby", "tcy", "orbAll", "pastel", "dot"];
   const NUMS = ["fontSize", "lineHeight", "margin", "ratio", "speed", "orbScale", "pause", "turnPause"];
-  const STRS = ["font", "bg", "fg", "orbColor", "order", "hideSide", "maskColor", "theme"];
+  const STRS = ["font", "bg", "fg", "orbColor", "order", "firstHalf", "maskColor", "theme"];
 
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(KEY + "." + k)); } catch { return null; } },
@@ -51,7 +51,7 @@
       font: $("font").value, fontSize: num("fontSize", D.fontSize), lineHeight: num("lineHeight", D.lineHeight),
       margin: num("margin", D.margin), bg: $("bg").value, fg: $("fg").value, orbColor: $("orbColor").value,
       tcy: $("tcy").checked, keepTitle: $("keepTitle").checked, ruby: $("ruby").checked,
-      orbAll: $("orbAll").checked, pastel: $("pastel").checked, dot: $("dot").checked, order: $("order").value, hideSide: $("hideSide").value,
+      orbAll: $("orbAll").checked, pastel: $("pastel").checked, dot: $("dot").checked, order: $("order").value, firstHalf: $("firstHalf").value,
       ratio: Math.max(50, Math.min(90, num("ratio", 50))), speed: num("speed", 190), orbScale: num("orbScale", 1.7),
       pause: num("pause", 0), turnPause: num("turnPause", 0), maskColor: $("maskColor").value };
     cfg.dark = document.documentElement.classList.contains("dark");
@@ -109,7 +109,7 @@
     inkclip.style.display = "none";
     if (!info || !showMask) return;
     const cols = info.cols, bands = info.bands || (info.bands = Orb.bandsOf(info, cfg));
-    const orb = Orb.orbAt(passes, time), frac = cfg.ratio / 100, flip = cfg.hideSide === "right";
+    const orb = Orb.orbAt(passes, time), frac = cfg.ratio / 100, flip = cfg.firstHalf === "left";
     // 各列で隠す横の範囲（orb.js の compose と同じ決め方）
     const covered = cols.map((c) => {
       const { leftEnd, rightStart } = Orb.splits(c, frac);

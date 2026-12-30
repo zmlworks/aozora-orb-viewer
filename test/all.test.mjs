@@ -591,3 +591,133 @@ test("設定パネル: 下部に戻るとページ移動だけを固定し、再
   v.event("click", { clientX: 100, clientY: 100 });
   assert.equal(v.frames(), 1);
 });
+
+// ---- 1.3.6 ----
+const twoSents = () => ({ cols, chars, sents: [[{ c: 0, top: 60, bottom: 300 }, { c: 1, top: 50, bottom: 200 }], [{ c: 1, top: 210, bottom: 640 }, { c: 2, top: 50, bottom: 400 }]] });
+
+test("なぞっている文: 文単位で逆はそのパスの文、普通は玉の高さにある文。ほかの文は灰色にする範囲", () => {
+  const page = twoSents();
+  const bands = O.sentBands(page);
+  assert.deepEqual(bands.map((bs) => bs.map((b) => b.i)), [[0], [0, 1], [1]]);
+  assert.equal(bands[1][0].bottom, 205);
+  assert.equal(bands[1][1].top, 205);
+
+  const sp = O.buildPasses(page, cfg);
+  for (const p of sp) {
+    const o = O.orbAt(sp, p.t0 + p.dur / 2);
+    assert.equal(O.activeSent(page, o), p.sent);
+  }
+  assert.deepEqual([...new Set(sp.map((p) => p.sent))], [0, 1]);
+  assert.equal(O.activeSent(page, null), -1);
+
+  const np = O.buildPasses(page, { ...cfg, order: "normal" });
+  // 列 1 と列 2 のあいだのパス: 上のほうは列 1 の文 0、下のほうは文 1
+  const mid = np.find((p) => p.show.length === 2 && p.show[0].c === 1);
+  assert.equal(O.activeSent(page, O.orbAt(np, mid.t0 + mid.dur * 0.1)), 0);
+  assert.equal(O.activeSent(page, O.orbAt(np, mid.t0 + mid.dur * 0.9)), 1);
+  assert.ok(np.every((p) => p.sent === undefined));
+
+  // 画面: 灰色の本文は、なぞっている文以外の帯だけに重ねる
+  return (async () => {
+    const v = await viewer();
+    assert.equal(v.document.documentElement.style["--dim"], "#666666");
+    const p1 = sp.find((p) => p.sent === 1 && p.show.length === 2);
+    await v.seek(p1.t0 + p1.dur / 2);
+    assert.equal(v.els.greyclip.style.display, "");
+    assert.match(v.els.greyclip.style.maskImage, /linear-gradient/);
+    assert.equal(v.els.greyclip.style.maskSize.split(",").length, 2);   // 文 0 の列 0 と列 1
+    assert.equal(v.els.greystage.style.filter, "blur(1.5px)");
+    await v.change("theme", "light");
+    assert.equal(v.document.documentElement.style["--dim"], "#999999");
+  })();
+});
+
+test("文を押す: 押した位置の文と、その文の最初の時刻（両方の進み方）", async () => {
+  const page = twoSents();
+  assert.equal(O.sentAt(page, 320, 100), 0);
+  assert.equal(O.sentAt(page, 260, 100), 0);
+  assert.equal(O.sentAt(page, 260, 400), 1);
+  assert.equal(O.sentAt(page, 200, 100), 1);
+  assert.equal(O.sentAt(page, 290, 300), 0);     // 列と列のあいだは近い列
+  assert.equal(O.sentAt(page, 395, 100), -1);    // 右の余白
+  assert.equal(O.sentAt(page, 20, 100), -1);     // 左の余白
+
+  const sp = O.buildPasses(page, cfg);
+  assert.equal(O.sentStart(page, sp, 0, cfg), 0);
+  assert.equal(O.sentStart(page, sp, 1, cfg), sp.find((p) => p.sent === 1).t0);
+
+  const nc = { ...cfg, order: "normal" }, np = O.buildPasses(page, nc);
+  assert.equal(O.sentStart(page, np, 0, nc), 0);
+  const right1 = np.find((p) => p.show.some((s) => s.c === 1 && s.side === "right"));
+  const t1 = O.sentStart(page, np, 1, nc);
+  assert.ok(t1 >= right1.t0 && t1 < right1.t0 + right1.dur);
+  assert.ok(Math.abs(O.orbAt(np, t1 + 1e-6).y - 210) < 2, "文 1 の上端に玉が来る");
+
+  // 画面での押し方
+  const v = await viewer();
+  const tap = (x, y) => {
+    v.event("pointerdown", { clientX: x, clientY: y });
+    v.event("pointerup", { clientX: x, clientY: y });
+    v.event("click", { clientX: x, clientY: y });
+  };
+  tap(395, 100);
+  assert.equal(v.frames(), 1);                   // 余白: 再生
+  tap(395, 100);
+  assert.equal(v.frames(), 1);                   // 余白: 一時停止
+  tap(200, 100);
+  assert.equal(v.frames(), 2);                   // 止まっているときに文 1 を押す: そこから再生
+  tap(200, 100);
+  assert.equal(v.frames(), 2);                   // 再生中に読んでいる文を押す: 一時停止
+  tap(200, 100);
+  assert.equal(v.frames(), 3);
+  // スワイプのあとの click では何もしない
+  v.event("pointerdown", { clientX: 250, clientY: 300 });
+  v.event("pointerup", { clientX: 100, clientY: 300 });
+  v.event("click", { clientX: 100, clientY: 300 });
+  assert.equal(v.frames(), 3);
+  assert.equal(v.els.page.value, 2);
+});
+
+test("ページ送りの前にマスクを外す: 既定はオフ、オンなら最後のパスのあと指定の秒数だけマスクを外してから次のページへ", async () => {
+  const v = await viewer();
+  assert.equal(v.els.preTurnUnmask.checked, false);
+  assert.equal(v.els.unmaskSec.value, "2");
+  assert.equal(v.cfg().preTurnUnmask, false);
+  const passes = O.buildPasses({ cols, chars, sents: cols.map((c, i) => [{ c: i, top: 50, bottom: 650 }]) }, v.cfg());
+  const last = passes[passes.length - 1], end = last.t0 + last.dur;
+  const masked = () => { const ops = v.els.mask.ops; return ops.slice(ops.map((o) => o.op).lastIndexOf("clearRect")).some((o) => o.op === "fillRect"); };
+
+  await v.seek(end + 0.3);
+  assert.equal(masked(), true);                  // オフなら今までどおりマスクのまま待つ
+
+  await v.change("preTurnUnmask", true);
+  assert.equal(v.cfg().unmaskSec, 2);
+  await v.seek(end - 0.2);
+  assert.equal(masked(), true);
+  await v.seek(end + 0.3);
+  assert.equal(masked(), false);
+  assert.equal(v.els.inkclip.style.display, "none");
+  assert.equal(v.els.page.value, 1);
+  await v.seek(end + 1.9);
+  assert.equal(masked(), false);
+  assert.equal(v.els.page.value, 1);
+  await v.seek(end + 2.1);
+  assert.equal(v.els.page.value, 2);
+
+  await v.change("unmaskSec", "4");
+  await v.change("page", "1");
+  v.els.page.onchange();
+  await v.seek(end + 3.5);
+  assert.equal(masked(), false);
+  assert.equal(v.els.page.value, 1);
+  await v.seek(end + 4.1);
+  assert.equal(v.els.page.value, 2);
+  const saved = JSON.parse(v.storage.get("aozora-orb-viewer.settings"));
+  assert.equal(saved.preTurnUnmask, true);
+  assert.equal(saved.unmaskSec, "4");
+  const again = await viewer(saved);
+  assert.equal(again.cfg().preTurnUnmask, true);
+  assert.equal(again.cfg().unmaskSec, 4);
+  await again.change("unmaskSec", "99");
+  assert.equal(again.cfg().unmaskSec, 30);
+});

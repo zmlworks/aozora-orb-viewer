@@ -73,7 +73,7 @@
     if (!cols.length) return [];
     const frac = cfg.ratio / 100, passes = [];
     const half = (c, side) => ({ c, side });
-    const add = (p) => {
+    const add = (p, sent) => {
       const A = p.a >= 0 ? cols[p.a] : null, B = p.b >= 0 ? cols[p.b] : null;
       let cx, show, e0, e1;
       if (p.a < 0) {                                   // 列 b の左半分
@@ -94,10 +94,10 @@
       }
       const top = Math.min(e0.top, e1.top), bottom = Math.max(e0.bottom, e1.bottom);
       const legs = legsOf(page.chars.filter((c) => show.some((s) => c.right > cols[s.c].left && c.left < cols[s.c].right)), top, bottom);
-      passes.push({ cx, show, legs, top, bottom });
+      passes.push({ cx, show, legs, top, bottom, sent });
     };
     if (cfg.order === "sentence" && page.sents && page.sents.length) {
-      for (const ss of page.sents) for (const p of sentSteps(ss)) add(p);
+      page.sents.forEach((ss, i) => { for (const p of sentSteps(ss)) add(p, i); });
     } else {
       const n = cols.length;
       add({ a: 0, b: -1 });
@@ -156,6 +156,62 @@
       });
       return out;
     });
+  }
+
+  // ---- 文の位置 ----
+  // 列ごとに、文の切れ目で区切った帯（bandsOf と同じ境目）。{ top, bottom, i } の i はページ内の文の番号。
+  function sentBands(page) {
+    const cols = page.cols, bands = cols.map(() => []);
+    (page.sents || []).forEach((ss, i) => { for (const s of ss) if (bands[s.c]) bands[s.c].push({ top: s.top, bottom: s.bottom, i }); });
+    return bands.map((bs, c) => {
+      const col = cols[c];
+      bs.sort((p, q) => p.top - q.top);
+      return bs.map((b, k) => ({
+        i: b.i,
+        top: k ? (bs[k - 1].bottom + b.top) / 2 : Math.min(b.top, col.top),
+        bottom: k + 1 < bs.length ? (b.bottom + bs[k + 1].top) / 2 : Math.max(b.bottom, col.bottom),
+      }));
+    });
+  }
+  const sentIn = (bands, c, y) => { const b = bands[c] && (bands[c].find((b) => y < b.bottom) || bands[c][bands[c].length - 1]); return b ? b.i : -1; };
+
+  // いま読んでいる文。文単位で逆なら、そのパスの文。普通なら、見せている列（右の列から）で玉の高さにある文。
+  function activeSent(page, orb) {
+    if (!orb) return -1;
+    if (orb.sent !== undefined) return orb.sent;
+    const bands = page.sbands || (page.sbands = sentBands(page));
+    for (const s of orb.show) { const i = sentIn(bands, s.c, orb.y); if (i >= 0) return i; }
+    return -1;
+  }
+
+  // 押した位置 (x, y) の文。列の横の範囲は、となりの列との間の真ん中まで広げる。文がなければ -1。
+  function sentAt(page, x, y) {
+    const cols = page.cols;
+    if (!cols.length) return -1;
+    const bands = page.sbands || (page.sbands = sentBands(page));
+    for (let c = 0; c < cols.length; c++) {
+      const right = c ? (cols[c - 1].left + cols[c].right) / 2 : cols[c].right + (cols[c].right - cols[c].left);
+      const left = c + 1 < cols.length ? (cols[c].left + cols[c + 1].right) / 2 : cols[c].left - (cols[c].right - cols[c].left);
+      if (x <= right && x >= left) return bands[c].length ? sentIn(bands, c, y) : -1;
+    }
+    return -1;
+  }
+
+  // 文 i の最初のパスの始まりの時刻。普通なら、文の始まりの列の右半分を見せるパスで、文の上端に玉が来る時刻。
+  function sentStart(page, passes, i, cfg) {
+    if (cfg.order === "sentence" && page.sents && page.sents.length) {
+      const p = passes.find((p) => p.sent === i);
+      return p ? p.t0 : 0;
+    }
+    const ss = page.sents && page.sents[i];
+    if (!ss || !ss.length) return 0;
+    const { c, top } = ss[0];
+    const p = passes.find((p) => p.show.some((s) => s.c === c && s.side === "right")) || passes[0];
+    if (!p) return 0;
+    const len = p.legs.reduce((s, l) => s + l.bottom - l.top, 0);
+    let d = 0;
+    for (const l of p.legs) { if (top >= l.bottom) d += l.bottom - l.top; else { if (top > l.top) d += top - l.top; break; } }
+    return p.t0 + (len ? Math.min(1, d / len) * p.dur : 0);
   }
 
   // 半分の境目は本文の幅で決める。ルビは右側に含める。
@@ -268,5 +324,5 @@
     return out;
   }
 
-  globalThis.Orb = { PASTEL, DEFAULTS, sentenceEnds, splitSentences, buildPasses, pageDuration, orbAt, bandsOf, splits, compose };
+  globalThis.Orb = { PASTEL, DEFAULTS, sentenceEnds, splitSentences, buildPasses, pageDuration, orbAt, bandsOf, splits, compose, sentBands, activeSent, sentAt, sentStart };
 })();

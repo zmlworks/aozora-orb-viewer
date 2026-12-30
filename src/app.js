@@ -3,8 +3,8 @@
   const $ = (id) => document.getElementById(id);
   const SAMPLE = "羅生門\n芥川龍之介\n\n-------------------------------------------------------\n【テキスト中に現れる記号について】\n《》：ルビ\n｜：ルビの付く文字列の始まりを特定する記号\n［＃］：入力者注　主に外字の説明や、傍点の位置の指定\n-------------------------------------------------------\n\n　ある日の暮方の事である。一人の下人が、羅生門の下で雨やみを待っていた。\n\n　広い門の下には、この男のほかに誰もいない。ただ、所々丹塗の剥げた、大きな円柱に、蟋蟀が一匹とまっている。羅生門が、朱雀大路にある以上は、この男のほかにも、雨やみをする市女笠や揉烏帽子が、もう二三人はありそうなものである。それが、この男のほかには誰もいない。\n\n　何故かと云うと、この二三年、京都には、地震とか辻風とか火事とか饑饉とか云う災がつづいて起った。そこで洛中のさびれ方は一通りではない。旧記によると、仏像や仏具を打砕いて、その丹がついたり、金銀の箔がついたりした木を、路ばたにつみ重ねて、薪の料に売っていたと云う事である。洛中がその始末であるから、羅生門の修理などは、元より誰も捨てて顧る者がなかった。するとその荒れ果てたのをよい事にして、狐狸が棲む。盗人が棲む。とうとうしまいには、引取り手のない死人を、この門へ持って来て、棄てて行くと云う習慣さえ出来た。そこで、日の目が見えなくなると、誰でも気味を悪るがって、この門の近所へは足ぶみをしない事になってしまったのである。\n\n　その代りまた鴉がどこからか、たくさん集って来た。昼間見ると、その鴉が何羽となく輪を描いて、高い鴟尾のまわりを啼きながら、飛びまわっている。ことに門の上の空が、夕焼けであかくなる時には、それが胡麻をまいたようにはっきり見えた。鴉は、もちろん、門の上にある死人の肉を、啄みに来るのである。――もっとも今日は、刻限が遅いせいか、一羽も見えない。ただ、所々、崩れかかった、そうしてその崩れ目に長い草のはえた石段の上に、鴉の糞が、点々と白くこびりついているのが見える。下人は七段ある石段の一番上の段に、洗いざらした紺の襖の尻を据えて、右の頬に出来た、大きな面皰を気にしながら、ぼんやり、雨のふるのを眺めていた。\n\n　作者はさっき、「下人が雨やみを待っていた」と書いた。しかし、下人は雨がやんでも、格別どうしようと云う当てはない。ふだんなら、もちろん、主人の家へ帰る可き筈である。所がその主人からは、四五日前に暇を出された。前にも書いたように、当時京都の町は一通りならず衰微していた。今この下人が、永年、使われていた主人から、暇を出されたのも、実はこの衰微の小さな余波にほかならない。だから「下人が雨やみを待っていた」と云うよりも「雨にふりこめられた下人が、行き所がなくて、途方にくれていた」と云う方が、適当である。その上、今日の空模様も少なからず、この平安朝の下人の Sentimentalisme に影響した。申の刻下りからふり出した雨は、いまだに上がるけしきがない。そこで、下人は、何を措いても差当り明日の暮しをどうにかしようとして――云わばどうにもならない事を、どうにかしようとして、とりとめもない考えをたどりながら、さっきから朱雀大路にふる雨の音を、聞くともなく聞いていたのである。\n";
   const KEY = "aozora-orb-viewer";
-  const CHECKS = ["keepTitle", "ruby", "tcy", "orbAll", "pastel", "dot"];
-  const NUMS = ["fontSize", "lineHeight", "margin", "ratio", "speed", "orbScale", "orbBlur", "pause", "turnPause"];
+  const CHECKS = ["keepTitle", "ruby", "tcy", "orbAll", "pastel", "dot", "preTurnUnmask"];
+  const NUMS = ["fontSize", "lineHeight", "margin", "ratio", "speed", "orbScale", "orbBlur", "pause", "turnPause", "unmaskSec"];
   const STRS = ["font", "bg", "fg", "orbColor", "orbFill", "order", "hideSide", "maskColor", "theme"];
 
   const store = {
@@ -12,9 +12,9 @@
     set(k, v) { try { localStorage.setItem(KEY + "." + k, JSON.stringify(v)); } catch {} },
   };
 
-  let text = SAMPLE, name = "サンプル（羅生門 冒頭）", cfg, flows = [], inkFlows = [], pages = [], pageIndex = 0;
+  let text = SAMPLE, name = "サンプル（羅生門 冒頭）", cfg, flows = [], inkFlows = [], greyFlows = [], pages = [], pageIndex = 0;
   let info = null, passes = [], playing = false, time = 0, lastTick = 0, showMask = true;
-  const stage = $("stage"), inkStage = $("inkstage"), inkclip = $("inkclip");
+  const stage = $("stage"), inkStage = $("inkstage"), inkclip = $("inkclip"), greyStage = $("greystage"), greyclip = $("greyclip");
   const mask = $("mask"), orbc = $("orbc"), top = $("top");
 
   // ---- 設定 ----
@@ -56,7 +56,11 @@
       pause: num("pause", 0), turnPause: num("turnPause", 0), maskColor: $("maskColor").value };
     cfg.dark = document.documentElement.classList.contains("dark");
     cfg.orbBlur = Math.max(0, Math.min(5, num("orbBlur", 1.5)));
-    inkStage.style.filter = cfg.orbBlur > 0 ? "blur(" + cfg.orbBlur + "px)" : "";
+    cfg.preTurnUnmask = $("preTurnUnmask").checked;
+    cfg.unmaskSec = Math.max(0.5, Math.min(30, num("unmaskSec", 2)));
+    const blur = cfg.orbBlur > 0 ? "blur(" + cfg.orbBlur + "px)" : "";
+    inkStage.style.filter = greyStage.style.filter = blur;
+    document.documentElement.style.setProperty("--dim", cfg.dark ? "#666666" : "#999999");
     document.body.style.background = cfg.bg;
     document.documentElement.style.setProperty("--ink", cfg.orbColor);
   }
@@ -68,9 +72,11 @@
     const chunks = Aozora.parse(text, cfg).chunks;
     flows = Layout.build(stage, chunks, cfg);
     inkFlows = Layout.build(inkStage, chunks, cfg);
+    greyFlows = Layout.build(greyStage, chunks, cfg);
     await document.fonts.ready;
     pages = Layout.indexPages(Layout.paginate(stage, flows, cfg));
     Layout.paginate(inkStage, inkFlows, cfg);
+    Layout.paginate(greyStage, greyFlows, cfg);
     fitCanvas();
     $("pages").textContent = "/ " + pages.length;
     $("page").max = pages.length;
@@ -91,15 +97,19 @@
     info = Layout.show(stage, flows, pages[pageIndex], cfg);
     // きらめき用の写しは、表示中のページと同じ流れ・同じ位置・同じ切り抜きにする。
     const fi = flows.indexOf(pages[pageIndex].flow);
-    inkFlows.forEach((f, k) => { f.style.display = k === fi ? "" : "none"; f.style.transform = flows[k].style.transform; });
-    inkStage.style.clipPath = stage.style.clipPath;
+    for (const copy of [inkFlows, greyFlows]) copy.forEach((f, k) => { f.style.display = k === fi ? "" : "none"; f.style.transform = flows[k].style.transform; });
+    inkStage.style.clipPath = greyStage.style.clipPath = stage.style.clipPath;
+    info.sbands = null;
     info.bands = null;
     passes = Orb.buildPasses(info, cfg);
     $("page").value = pageIndex + 1;
     draw();
     saveWork();
   }
-  const pageLen = () => (passes.length ? passes[passes.length - 1].t0 + passes[passes.length - 1].dur + (cfg.pause + cfg.turnPause) / 1000 : 1);
+  const lastEnd = () => passes[passes.length - 1].t0 + passes[passes.length - 1].dur;
+  const pageLen = () => (!passes.length ? 1 : cfg.preTurnUnmask ? lastEnd() + cfg.unmaskSec : lastEnd() + (cfg.pause + cfg.turnPause) / 1000);
+  // ページ送りの前にマスクを外す: 最後のパスが終わってから、ページを送るまで。
+  const unmasking = () => cfg.preTurnUnmask && passes.length > 0 && time >= lastEnd();
 
   // ---- 描画 ----
   // 書き出した動画と同じ見た目を、canvas の図形と、きらめきの色にした本文の重ね合わせで作る。
@@ -108,7 +118,7 @@
     const mc = mask.getContext("2d"), oc = orbc.getContext("2d"), tc = top.getContext("2d");
     for (const c of [mc, oc, tc]) c.clearRect(0, 0, cfg.width, cfg.height);
     inkclip.style.display = "none";
-    if (!info || !showMask) return;
+    if (!info || !showMask || unmasking()) return;
     const cols = info.cols, bands = info.bands || (info.bands = Orb.bandsOf(info, cfg));
     const orb = Orb.orbAt(passes, time), frac = cfg.ratio / 100, flip = cfg.hideSide === "right";
     // 各列で隠す横の範囲（orb.js の compose と同じ決め方）
@@ -149,6 +159,7 @@
     inkclip.style.display = "";
     inkclip.style.clipPath = `circle(${orb.D / 2}px at ${orb.cx}px ${orb.y}px)`;
     inkclip.style.opacity = orb.opacity;
+    dimOthers(orb);
 
     cols.forEach((c, ci) => paint(tc, ci));
     punch(tc);
@@ -158,6 +169,21 @@
       tc.fillStyle = "#f00"; tc.beginPath(); tc.arc(orb.cx, orb.y, 2.5, 0, Math.PI * 2); tc.fill();
       tc.globalAlpha = 1;
     }
+  }
+
+  // なぞっている文だけ玉の中の文字色にし、玉の中に見えるほかの文は、灰色の本文を重ねて灰色にする。
+  function dimOthers(orb) {
+    const active = Orb.activeSent(info, orb), rects = [];
+    if (active >= 0) (info.sbands || (info.sbands = Orb.sentBands(info))).forEach((bs, c) => {
+      for (const b of bs) if (b.i !== active) rects.push([info.cols[c], b]);
+    });
+    greyclip.style.display = rects.length ? "" : "none";
+    if (!rects.length) return;
+    const layers = rects.map(() => "linear-gradient(#000 0 0)").join(",");
+    greyclip.style.maskImage = greyclip.style.webkitMaskImage = layers;
+    greyclip.style.maskSize = greyclip.style.webkitMaskSize = rects.map(([c, b]) => (c.right - c.left + 2) + "px " + (b.bottom - b.top) + "px").join(",");
+    greyclip.style.maskPosition = greyclip.style.webkitMaskPosition = rects.map(([c, b]) => (c.left - 1) + "px " + b.top + "px").join(",");
+    greyclip.style.maskRepeat = greyclip.style.webkitMaskRepeat = "no-repeat";
   }
 
   // ---- 再生 ----
@@ -197,7 +223,13 @@
     if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 10) return;
     if (swiped) return;
     if (getSelection() && !getSelection().isCollapsed) return;
-    setPlaying(!playing);
+    // 文を押したら、その文の最初から読む。読んでいる文を再生中に押したら一時停止。文のないところは再生・一時停止。
+    const i = info && showMask ? Orb.sentAt(info, e.clientX, e.clientY) : -1;
+    if (i < 0) { setPlaying(!playing); return; }
+    if (playing && i === Orb.activeSent(info, Orb.orbAt(passes, time))) { setPlaying(false); return; }
+    time = Orb.sentStart(info, passes, i, cfg);
+    setPlaying(true);
+    draw();
   });
 
   // 横に払うとページをめくる。縦書きは右から左へ読むので、左へ払うと次のページ（← キーと同じ向き）。

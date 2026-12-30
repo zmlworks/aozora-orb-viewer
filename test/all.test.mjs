@@ -121,3 +121,26 @@ test("合成: 止まっているあいだは全行を隠し、玉の中は半分
   assert.notDeepEqual(left, right);
   assert.deepEqual(px(Math.round(cols[2].left + 5), 300), [251, 234, 176]);  // 玉の外は全行隠し（3 文目は黄）
 });
+
+require("../src/search.js");
+const S = globalThis.AozoraSearch;
+const zlib2 = zlib;
+test("作品一覧: 読み込みと題名・作者・かなでの検索", async () => {
+  const fs = require("node:fs");
+  const tsv = zlib2.gunzipSync(fs.readFileSync(new URL("../index.tsv.gz", import.meta.url))).toString("utf8");
+  const list = S.parseIndex(tsv);
+  assert.ok(list.length > 16000);
+  assert.ok(list.every((w) => /^\d+\/\w+$/.test(w.path)));
+  const r1 = S.search(list, "羅生門");
+  assert.ok(r1.some((w) => w.author === "芥川 竜之介"));
+  assert.equal(r1[0].title, "羅生門");
+  assert.ok(S.search(list, "らしょうもん").some((w) => w.title === "羅生門"));
+  assert.ok(S.search(list, "ラショウモン").some((w) => w.title === "羅生門"));
+  const r2 = S.search(list, "ぎんがてつどうのよる");
+  assert.ok(r2.length >= 3 && r2.every((w) => w.title.includes("銀河鉄道の夜")));
+  assert.ok(S.search(list, "銀河鉄道 宮沢").every((w) => w.author.includes("宮沢")));
+  assert.ok(S.search(list, "みやざわけんじ").some((w) => w.author === "宮沢 賢治"));
+  assert.equal(S.search(list, "   ").length, 0);
+  assert.equal(S.search(list, "存在しない題名xyzzy").length, 0);
+  assert.equal(S.textUrl("879/127_ruby_150"), "https://raw.githubusercontent.com/aozorahack/aozorabunko_text/master/cards/000879/files/127_ruby_150/127_ruby_150.txt");
+});

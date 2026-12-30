@@ -38,7 +38,7 @@
       margin: num("margin", D.margin), bg: $("bg").value, fg: $("fg").value, orbColor: $("orbColor").value,
       tcy: $("tcy").checked, keepTitle: $("keepTitle").checked,
       orbAll: $("orbAll").checked, pastel: $("pastel").checked, dot: $("dot").checked, order: $("order").value, hideSide: $("hideSide").value,
-      ratio: Math.max(50, Math.min(90, num("ratio", 50))), speed: num("speed", 150), orbScale: num("orbScale", 1.7),
+      ratio: Math.max(50, Math.min(90, num("ratio", 50))), speed: num("speed", 170), orbScale: num("orbScale", 1.7),
       pause: num("pause", 0), turnPause: num("turnPause", 0), maskColor: $("maskColor").value };
     document.body.style.background = cfg.bg;
     document.documentElement.style.setProperty("--ink", cfg.orbColor);
@@ -208,6 +208,40 @@
   $("menu").onclick = () => { panel.hidden = false; };
   $("close").onclick = () => { panel.hidden = true; };
 
+  // ---- 青空文庫から探す ----
+  let index = null;
+  async function find(refresh = false) {
+    const q = $("q").value.trim();
+    $("results").textContent = "";
+    if (!q && !refresh) return;
+    $("searchStatus").textContent = index && !refresh ? "" : "作品一覧を読み込んでいます…";
+    try {
+      if (!index || refresh) index = await AozoraSearch.loadIndex(refresh);
+    } catch (e) { $("searchStatus").textContent = e.message; return; }
+    if (!q) { $("searchStatus").textContent = "作品一覧を更新しました（" + index.length + " 作品）"; return; }
+    const hits = AozoraSearch.search(index, q);
+    $("searchStatus").textContent = hits.length ? hits.length + " 件" + (hits.length >= 50 ? "まで表示" : "") : "見つかりませんでした";
+    for (const w of hits) {
+      const li = document.createElement("li"), b = document.createElement("button");
+      b.type = "button";
+      b.textContent = w.title + "　" + w.author + (w.kana_type ? "（" + w.kana_type + "）" : "");
+      b.onclick = () => openAozora(w);
+      li.appendChild(b); $("results").appendChild(li);
+    }
+  }
+  async function openAozora(w) {
+    $("searchStatus").textContent = "「" + w.title + "」を読み込んでいます…";
+    try {
+      const t = await AozoraSearch.fetchText(w.path);
+      openText(t, w.title + "　" + w.author + "（青空文庫）");
+      $("searchStatus").textContent = "";
+      panel.hidden = true;
+    } catch (e) { $("searchStatus").textContent = e.message; }
+  }
+  $("find").onclick = () => find();
+  $("refreshIndex").onclick = () => find(true);
+  $("q").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); find(); } };
+
   // ---- 読み込み ----
   async function inflateRaw(data) {
     const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
@@ -243,7 +277,7 @@
   });
 
   for (const el of document.querySelectorAll("#panel input, #panel select")) {
-    if (["file", "text", "page", "showMask"].includes(el.id)) continue;
+    if (["file", "text", "page", "showMask", "q"].includes(el.id)) continue;
     el.addEventListener("change", () => { saveSettings(); rebuild(); });
   }
   let resizeTimer = 0;

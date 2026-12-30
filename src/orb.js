@@ -3,10 +3,10 @@
 (() => {
   const PASTEL = ["#bcdcf7", "#c6ecc6", "#fbeab0", "#f8cdd9", "#dccff6"];
   const DEFAULTS = {
-    width: 1280, height: 720, fontSize: 32, lineHeight: 1.9, margin: 48,
+    width: 1280, height: 720, fontSize: 32, lineHeight: 1.6, margin: 48,
     font: "serif", bg: "#ffffff", fg: "#111111", tcy: true, keepTitle: true,
     orbAll: true, pastel: true, dot: true, order: "sentence", hideSide: "left",
-    speed: 150, orbScale: 1.7, pause: 100, turnPause: 800, fps: 30, ratio: 50,
+    speed: 170, orbScale: 1.7, pause: 100, turnPause: 800, fps: 30, ratio: 50,
     orbFill: "#0000ff", orbAlpha: 80, orbColor: "#ff5000", maskColor: "#202020",
   };
   const rgb = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));

@@ -30,3 +30,7 @@ body.drop::after { content: "ここに落として読み込む"; position: fixed
   input, select, textarea { font-size: 16px; }
   input[type=checkbox] { width: 20px; height: 20px; }
 }
+#q { flex: 1; min-width: 120px; }
+#results { list-style: none; margin: 4px 0 0; padding: 0; max-height: 40vh; overflow: auto; }
+#results button { display: block; width: 100%; text-align: left; padding: 4px 6px; border: 0; border-bottom: 1px solid #e0e0e0; background: none; font: inherit; cursor: pointer; }
+#results button:hover { background: #e8f0fe; }

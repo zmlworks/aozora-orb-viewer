@@ -60,10 +60,10 @@
     cfg.preTurnUnmask = $("preTurnUnmask").checked;
     cfg.unmaskSec = Math.max(0.5, Math.min(30, num("unmaskSec", 2)));
     const twice = cfg.orbBlurTwice && cfg.orbBlur > 0;
-    const blur = cfg.orbBlur > 0 && !twice ? "blur(" + cfg.orbBlur + "px)" : "";
+    const blur = cfg.orbBlur > 0 ? "blur(" + cfg.orbBlur * (twice ? 1.5 : 1) + "px)" : "";
     inkStage.style.filter = greyStage.style.filter = blur;
-    inkStage.style.opacity = greyStage.style.opacity = twice ? "0.25" : "";
-    // 二回かける: 薄い輪郭の文字に、広くぼかした文字を重ねる。
+    inkStage.style.opacity = greyStage.style.opacity = twice ? "0.45" : "";
+    // 二回かける: 暗くぼかした文字と、さらに広くぼかした文字を重ねる。
     for (const id of ["inkhalo", "greyhalo"]) {
       $(id).style.display = twice ? "" : "none";
       $(id).style.filter = twice ? "blur(" + cfg.orbBlur * 3 + "px)" : "";

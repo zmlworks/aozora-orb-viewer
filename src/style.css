@@ -12,7 +12,7 @@ canvas, #inkclip { position: absolute; left: 0; top: 0; width: 100%; height: 100
 #inkstage, #inkhalo { background: transparent !important; color: var(--ink, #ff5000) !important; }
 #greyclip { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #greystage, #greyhalo { background: transparent !important; color: var(--dim, #666666) !important; }
-#inkclip .halo { overflow: hidden; }
+#inkclip .halo { overflow: hidden; opacity: .7; }
 #menu { position: fixed; left: 6px; bottom: 6px; z-index: 5; opacity: .55; font-size: 18px; padding: 2px 9px; }
 #menu:hover { opacity: 1; }
 #panel { position: fixed; left: 6px; bottom: 6px; z-index: 6; box-sizing: border-box; width: min(438px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow: hidden; flex-direction: column;

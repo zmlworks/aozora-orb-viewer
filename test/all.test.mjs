@@ -862,8 +862,8 @@ test("二回かける: 既定はオフ、オンで薄い文字と強くぼかし
   const copies = [];
   for (const [base, halo] of pairs) {
     const b = v.els[base], h = v.els[halo];
-    assert.equal(b.style.filter, "");
-    assert.equal(b.style.opacity, "0.25");
+    assert.equal(b.style.filter, "blur(3px)");
+    assert.equal(b.style.opacity, "0.45");
     assert.equal(h.style.display, "");
     assert.equal(h.style.filter, "blur(6px)");
     assert.equal(h.children.length, 1);
@@ -884,6 +884,7 @@ test("二回かける: 既定はオフ、オンで薄い文字と強くぼかし
   const again = await viewer(saved);
   assert.equal(again.els.orbBlurTwice.checked, true);
   assert.equal(again.els.inkhalo.style.filter, "blur(6px)");
+  for (const [base] of pairs) assert.equal(again.els[base].style.filter, "blur(3px)");
   assert.equal(again.els.orbBlur.value, "2");
 
   await again.change("orbBlur", "0");
@@ -896,6 +897,12 @@ test("二回かける: 既定はオフ、オンで薄い文字と強くぼかし
   await again.change("orbBlur", "1.5");
   assert.equal(again.els.inkhalo.style.filter, "blur(4.5px)");
   assert.equal(again.els.greyhalo.style.filter, "blur(4.5px)");
+  for (const [base, halo] of pairs) {
+    for (const id of [base, halo]) assert.match(again.els[id].style.filter, /^blur\(([1-9][0-9.]*)px\)$/);
+    assert.equal(again.els[base].style.filter, "blur(2.25px)");
+  }
+  const css = fs.readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+  assert.match(css, /#inkclip \.halo \{ overflow: hidden; opacity: \.7; \}/);
   await again.change("orbBlurTwice", false);
   for (const [base, halo] of pairs) {
     assert.equal(again.els[base].style.filter, "blur(1.5px)");

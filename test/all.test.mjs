@@ -334,6 +334,11 @@ async function viewer(saved = null, systemDark = false, custom = null) {
       appendChild(c) { this.children.push(c); },
       getContext() { return this.ctx; },
     };
+    e.cloneNode = () => {
+      const c = element();
+      for (const [k, v] of Object.entries(e.style)) if (typeof v !== "function") c.style[k] = v;
+      return c;
+    };
     e.ctx = new Proxy({}, {
       get(target, k) {
         if (k in target) return target[k];
@@ -525,7 +530,13 @@ test("ランダムに10件: 検索語に関係なく全作品から表示し直�
   assert.equal(v.loads(), 1);
 });
 
-test("すりガラス: 既定で玉の中の文字だけをぼかし、0 で解除、変更は保存される", async () => {
+test("blur: 既定で玉の中の文字だけをぼかし、0 で解除、変更は保存される", async () => {
+  const html = fs.readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
+  const row = html.split("</div>").find((l) => l.includes('id="orbBlur"'));
+  assert.ok(row.includes('<label>blur px <input type="number" id="orbBlur"'));
+  assert.ok(row.includes('<label><input type="checkbox" id="orbBlurTwice"> 二回かける</label>'));
+  assert.ok(row.includes("0 ではっきり表示"));
+  assert.ok(!html.includes("すりガラス"));
   const v = await viewer({ theme: "dark", speed: "150", orbFill: "#000000" });
   assert.equal(v.els.orbBlur.value, "1.5");
   assert.equal(v.cfg().orbBlur, 1.5);
@@ -828,4 +839,68 @@ test("文の入口・出口でもその文を選び、押した文は玉の端�
   assert.equal(v.frames(), frames);
   tap(200, 100);
   assert.equal(v.frames(), frames + 1);
+});
+
+test("二回かける: 既定はオフ、オンで薄い文字と強くぼかした文字を重ね、0 では無効、設定を保存する", async () => {
+  const v = await viewer({ theme: "dark", orbBlur: "2" }, false, twoSents());
+  assert.equal(v.els.orbBlurTwice.checked, false);
+  assert.equal(v.cfg().orbBlurTwice, false);
+  assert.equal(v.els.orbBlur.value, "2");
+  const pairs = [["inkstage", "inkhalo"], ["greystage", "greyhalo"]];
+  for (const [base, halo] of pairs) {
+    assert.equal(v.els[base].style.filter, "blur(2px)");
+    assert.equal(v.els[base].style.opacity, "");
+    assert.equal(v.els[halo].style.display, "none");
+    assert.equal(v.els[halo].children.length, 0);
+  }
+
+  await v.change("orbBlurTwice", true);
+  const sp = O.buildPasses(twoSents(), v.cfg());
+  const p = sp.find((p) => p.sent === 1 && p.show.length === 2);
+  await v.seek(p.t0 + p.dur / 2);
+  assert.equal(v.els.greyclip.style.display, "");
+  const copies = [];
+  for (const [base, halo] of pairs) {
+    const b = v.els[base], h = v.els[halo];
+    assert.equal(b.style.filter, "");
+    assert.equal(b.style.opacity, "0.25");
+    assert.equal(h.style.display, "");
+    assert.equal(h.style.filter, "blur(6px)");
+    assert.equal(h.children.length, 1);
+    assert.notEqual(h.children[0], b.children[0]);
+    assert.equal(h.style.clipPath, b.style.clipPath);
+    copies.push(h.children[0]);
+  }
+  await v.seek(0); // ページを切り替えても写しを再利用する
+  v.els.page.value = "2"; v.els.page.onchange();
+  pairs.forEach(([base, halo], k) => {
+    assert.equal(v.els[halo].children[0], copies[k]);
+    assert.equal(v.els[halo].style.clipPath, v.els.stage.style.clipPath);
+  });
+
+  const saved = JSON.parse(v.storage.get("aozora-orb-viewer.settings"));
+  assert.equal(saved.orbBlurTwice, true);
+  assert.equal(saved.orbBlur, "2");
+  const again = await viewer(saved);
+  assert.equal(again.els.orbBlurTwice.checked, true);
+  assert.equal(again.els.inkhalo.style.filter, "blur(6px)");
+  assert.equal(again.els.orbBlur.value, "2");
+
+  await again.change("orbBlur", "0");
+  for (const [base, halo] of pairs) {
+    assert.equal(again.els[base].style.filter, "");
+    assert.equal(again.els[base].style.opacity, "");
+    assert.equal(again.els[halo].style.display, "none");
+    assert.equal(again.els[halo].children.length, 0);
+  }
+  await again.change("orbBlur", "1.5");
+  assert.equal(again.els.inkhalo.style.filter, "blur(4.5px)");
+  assert.equal(again.els.greyhalo.style.filter, "blur(4.5px)");
+  await again.change("orbBlurTwice", false);
+  for (const [base, halo] of pairs) {
+    assert.equal(again.els[base].style.filter, "blur(1.5px)");
+    assert.equal(again.els[base].style.opacity, "");
+    assert.equal(again.els[halo].style.display, "none");
+  }
+  assert.equal(JSON.parse(again.storage.get("aozora-orb-viewer.settings")).orbBlurTwice, false);
 });

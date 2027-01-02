@@ -8,7 +8,7 @@
 <div id="stage" class="stage"></div>
 <canvas id="mask"></canvas>
 <canvas id="orbc"></canvas>
-<div id="inkclip"><div id="inkstage" class="stage"></div><div id="greyclip"><div id="greystage" class="stage"></div></div></div>
+<div id="inkclip"><div id="inkhalo" class="stage halo" aria-hidden="true" style="display:none"></div><div id="inkstage" class="stage"></div><div id="greyclip"><div id="greyhalo" class="stage halo" aria-hidden="true" style="display:none"></div><div id="greystage" class="stage"></div></div></div>
 <canvas id="top"></canvas>
 
 <button id="menu" title="設定と操作">☰</button>
@@ -46,7 +46,7 @@
       <label>隠す割合 % <input type="number" id="ratio" min="50" max="90" value="50"></label></div>
     <div class="row"><label>速さ px/秒 <input type="number" id="speed" min="20" max="2000" value="190"></label>
       <label>玉の大きさ <input type="number" id="orbScale" min="0.5" max="3" step="0.1" value="1.7"></label></div>
-    <div class="row"><label>すりガラス（ぼかし） px <input type="number" id="orbBlur" min="0" max="5" step="0.5" value="1.5"></label><span class="note">0 ではっきり表示</span></div>
+    <div class="row"><label>blur px <input type="number" id="orbBlur" min="0" max="5" step="0.5" value="1.5"></label><label><input type="checkbox" id="orbBlurTwice"> 二回かける</label><span class="note">0 ではっきり表示</span></div>
     <div class="row"><label>次までの間 ms <input type="number" id="pause" min="0" max="5000" step="50" value="100"></label>
       <label>ページ送りの間 ms <input type="number" id="turnPause" min="0" max="10000" step="100" value="800"></label></div>
     <div class="row"><label><input type="checkbox" id="preTurnUnmask"> ページ送りの前にマスクを外す</label>

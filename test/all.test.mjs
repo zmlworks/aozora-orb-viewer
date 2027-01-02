@@ -911,3 +911,92 @@ test("二回かける: 既定はオフ、オンで薄い文字と強くぼかし
   }
   assert.equal(JSON.parse(again.storage.get("aozora-orb-viewer.settings")).orbBlurTwice, false);
 });
+
+
+test("blur の種類・色収差・乱視: 以前の設定では今までどおり、選んだ効果を保存する", async () => {
+  const old = { theme: "dark", orbBlur: "2", orbBlurTwice: false, speed: "150", orbColor: "#eeeeee" };
+  const v = await viewer(old, false, twoSents());
+  assert.equal(v.els.orbBlurType.value, "gaussian");
+  assert.equal(v.els.orbChroma.checked, false);
+  assert.equal(v.els.orbAstig.value, "");
+  assert.equal(v.els.orbAstig.disabled, true);
+  assert.equal(v.els.inkstage.style.filter, "blur(2px)");
+  assert.equal(v.els.greystage.style.filter, "blur(2px)");
+  assert.equal(v.els.blurDefs.innerHTML, undefined);
+  assert.deepEqual(JSON.parse(v.storage.get("aozora-orb-viewer.settings")), old);
+
+  const offsets = (markup, id) => {
+    const f = markup.match(new RegExp('<filter id="' + id + '"[\\s\\S]*?</filter>'))[0];
+    return [...f.matchAll(/<feOffset in="SourceGraphic" dx="([^"]+)" dy="([^"]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  };
+  await v.change("orbBlurType", "disc");
+  assert.equal(v.els.orbAstig.disabled, false);
+  let m = v.els.blurDefs.innerHTML;
+  const disc = offsets(m, "blurBase");
+  assert.equal(disc.length, 12);
+  assert.ok(disc.every(([x, y]) => Math.hypot(x, y) > 0 && Math.hypot(x, y) <= 4.001));
+  assert.ok(Math.abs(disc.reduce((s, p) => s + p[0], 0)) < .01);
+  assert.ok(Math.abs(disc.reduce((s, p) => s + p[1], 0)) < .01);
+  assert.equal((m.match(/operator="arithmetic"/g) || []).length, 11);
+  assert.ok(!m.includes("feGaussianBlur"));
+  assert.equal(v.els.inkstage.style.filter, "url(#blurBase)");
+  assert.equal(v.els.greystage.style.filter, "url(#blurBase)");
+
+  const extent = (pts, k) => Math.max(...pts.map((p) => Math.abs(p[k])));
+  for (const axis of ["0", "45", "90", "135"]) {
+    await v.change("orbAstig", axis);
+    const pts = offsets(v.els.blurDefs.innerHTML, "blurBase");
+    const t = Number(axis) * Math.PI / 180;
+    const along = pts.map(([x, y]) => Math.abs(x * Math.cos(t) + y * Math.sin(t)));
+    const across = pts.map(([x, y]) => Math.abs(-x * Math.sin(t) + y * Math.cos(t)));
+    assert.ok(Math.max(...along) > 5.5 && Math.max(...across) <= 1.601, axis);
+    if (axis === "0") assert.ok(extent(pts, 0) > extent(pts, 1));
+    if (axis === "90") assert.ok(extent(pts, 1) > extent(pts, 0));
+  }
+
+  await v.change("orbChroma", true);
+  m = v.els.blurDefs.innerHTML;
+  assert.match(m, /flood-color="#ff3030"/);
+  assert.match(m, /flood-color="#3060ff"/);
+  await v.change("orbBlurTwice", true);
+  m = v.els.blurDefs.innerHTML;
+  assert.equal((m.match(/<filter /g) || []).length, 2);
+  assert.ok(Math.abs(extent(offsets(m, "blurBase"), 0) / extent(offsets(m, "blurHalo"), 0) - .5) < .001);
+  for (const id of ["inkstage", "greystage"]) {
+    assert.equal(v.els[id].style.filter, "url(#blurBase)");
+    assert.equal(v.els[id].style.opacity, "0.45");
+  }
+  for (const id of ["inkhalo", "greyhalo"]) {
+    assert.equal(v.els[id].style.filter, "url(#blurHalo)");
+    assert.equal(v.els[id].children.length, 1);
+  }
+
+  const saved = JSON.parse(v.storage.get("aozora-orb-viewer.settings"));
+  for (const [k, val] of Object.entries({ ...old, orbBlurTwice: true, orbBlurType: "disc", orbChroma: true, orbAstig: "135" })) assert.equal(saved[k], val, k);
+  const again = await viewer(saved);
+  assert.equal(again.els.orbBlurType.value, "disc");
+  assert.equal(again.els.orbChroma.checked, true);
+  assert.equal(again.els.orbAstig.value, "135");
+  assert.equal(again.els.orbAstig.disabled, false);
+
+  // ガウスでも色収差だけを使える。乱視の選択は保存したまま、円盤に戻ると再び使う。
+  await again.change("orbBlurTwice", false);
+  await again.change("orbBlurType", "gaussian");
+  assert.equal(again.els.orbAstig.disabled, true);
+  assert.equal(offsets(again.els.blurDefs.innerHTML, "blurBase").length, 0);
+  assert.match(again.els.blurDefs.innerHTML, /<feGaussianBlur in="SourceGraphic" stdDeviation="2"/);
+  assert.match(again.els.blurDefs.innerHTML, /feFlood/);
+  await again.change("orbBlurType", "disc");
+  assert.equal(again.els.orbAstig.value, "135");
+
+  await again.change("orbBlur", "0");
+  for (const id of ["inkstage", "greystage", "inkhalo", "greyhalo"]) assert.equal(again.els[id].style.filter, "");
+  assert.equal(again.els.blurDefs.innerHTML, "");
+
+  await again.change("orbBlur", "1.5");
+  await again.change("orbBlurType", "gaussian");
+  await again.change("orbChroma", false);
+  assert.equal(again.els.inkstage.style.filter, "blur(1.5px)");
+  assert.equal(again.els.greystage.style.filter, "blur(1.5px)");
+  assert.equal(again.els.blurDefs.innerHTML, "");
+});

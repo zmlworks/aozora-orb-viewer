@@ -639,7 +639,7 @@ test("なぞっている文: 文単位で逆はそのパスの文、普通は玉
     assert.equal(v.els.greyclip.style.maskSize.split(",").length, 2);   // 文 0 の列 0 と列 1
     assert.equal(v.els.greystage.style.filter, "blur(1.5px)");
     await v.change("theme", "light");
-    assert.equal(v.document.documentElement.style["--dim"], "#999999");
+    assert.equal(v.document.documentElement.style["--dim"], "#853f99");
   })();
 });
 
@@ -1031,4 +1031,51 @@ test("blur の種類・色収差・乱視: 以前の設定では今までどお�
   assert.equal(again.els.inkstage.style.filter, "blur(1.5px)");
   assert.equal(again.els.greystage.style.filter, "blur(1.5px)");
   assert.equal(again.els.blurDefs.innerHTML, "");
+});
+
+test("ほかの文の濃さ: 既定は 40%、両方の配色で地の色と文字色のあいだになり、保存される", async () => {
+  const old = { theme: "dark", orbBlur: "2", speed: "150" };
+  const v = await viewer(old);
+  const dim = () => v.document.documentElement.style["--dim"];
+  assert.equal(v.els.otherLevel.value, "40");
+  assert.equal(dim(), "#666666");             // ダークの既定は今までと同じ
+  assert.deepEqual(JSON.parse(v.storage.get("aozora-orb-viewer.settings")), old);
+
+  await v.change("otherLevel", "0");
+  assert.equal(dim(), "#000000");
+  await v.change("otherLevel", "100");
+  assert.equal(dim(), "#ffffff");
+  await v.change("otherLevel", "60");
+  assert.equal(dim(), "#999999");
+
+  await v.change("theme", "light");
+  await v.change("bg", "#ffffff");
+  await v.change("orbFill", "#ffffff");
+  await v.change("orbColor", "#000000");
+  assert.equal(dim(), "#666666");
+  await v.change("otherLevel", "0");
+  assert.equal(dim(), "#ffffff");
+  await v.change("otherLevel", "100");
+  assert.equal(dim(), "#000000");
+  assert.equal(v.document.documentElement.style["--ink"], "#000000");
+
+  await v.change("otherLevel", "-5");
+  assert.equal(v.cfg().otherLevel, 0);
+  await v.change("otherLevel", "150");
+  assert.equal(v.cfg().otherLevel, 100);
+  await v.change("otherLevel", "");
+  assert.equal(v.cfg().otherLevel, 40);
+  await v.change("otherLevel", "25");
+  const saved = JSON.parse(v.storage.get("aozora-orb-viewer.settings"));
+  assert.equal(saved.otherLevel, "25");
+  assert.equal(saved.orbBlur, "2");
+  assert.equal(saved.speed, "150");
+  const again = await viewer(saved);
+  assert.equal(again.els.otherLevel.value, "25");
+  assert.equal(again.document.documentElement.style["--dim"], dim());
+
+  const css = fs.readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+  assert.ok(css.includes("#greystage, #greyhalo { background: transparent !important; color: var(--dim"));
+  const html = fs.readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
+  assert.ok(html.includes('<input type="number" id="otherLevel" min="0" max="100" step="5" value="40">'));
 });

@@ -689,7 +689,7 @@ test("文を押す: 押した位置の文と、その文の最初の時刻（両
   assert.equal(v.els.page.value, 2);
 });
 
-test("ページ送りの前にマスクを外す: 既定はオフ、オンなら最後のパスのあと指定の秒数だけマスクを外してから次のページへ", async () => {
+test("ページ送りの前にマスクを外す: 既定はオフ、オンならいつもの待ち時間のあと指定の秒数だけマスクを外してから次のページへ", async () => {
   const v = await viewer();
   assert.equal(v.els.preTurnUnmask.checked, false);
   assert.equal(v.els.unmaskSec.value, "2");
@@ -698,30 +698,57 @@ test("ページ送りの前にマスクを外す: 既定はオフ、オンなら
   const last = passes[passes.length - 1], end = last.t0 + last.dur;
   const masked = () => { const ops = v.els.mask.ops; return ops.slice(ops.map((o) => o.op).lastIndexOf("clearRect")).some((o) => o.op === "fillRect"); };
 
-  await v.seek(end + 0.3);
+  const seekFirst = async (t) => { v.els.page.value = "1"; await v.seek(t); };
+  await seekFirst(end + 0.3);
   assert.equal(masked(), true);                  // オフなら今までどおりマスクのまま待つ
+
+  const delay = (v.cfg().pause + v.cfg().turnPause) / 1000;
+  assert.equal(delay, .9);
+  await seekFirst(end + delay - .1);
+  assert.equal(masked(), true);
+  assert.equal(v.els.page.value, 1);
+  await seekFirst(end + delay + .1);
+  assert.equal(v.els.page.value, 2);            // オフなら待ち時間の直後に次のページへ
 
   await v.change("preTurnUnmask", true);
   assert.equal(v.cfg().unmaskSec, 2);
-  await v.seek(end - 0.2);
+  for (const id of ["turnPause", "unmaskSec", "preTurnUnmask"]) assert.ok(!v.els[id].disabled, id);
+  await seekFirst(end - 0.2);
   assert.equal(masked(), true);
-  await v.seek(end + 0.3);
+  await seekFirst(end + 0.3);
+  assert.equal(masked(), true);
+  await seekFirst(end + delay - .1);
+  assert.equal(masked(), true);
+  assert.equal(v.els.inkclip.style.display, "none");
+  assert.equal(v.els.page.value, 1);
+  await seekFirst(end + delay + .01);
   assert.equal(masked(), false);
   assert.equal(v.els.inkclip.style.display, "none");
   assert.equal(v.els.page.value, 1);
-  await v.seek(end + 1.9);
+  await seekFirst(end + delay + 1.9);
   assert.equal(masked(), false);
   assert.equal(v.els.page.value, 1);
-  await v.seek(end + 2.1);
+  await seekFirst(end + delay + 2.1);
   assert.equal(v.els.page.value, 2);
+  assert.equal(masked(), true);
 
   await v.change("unmaskSec", "4");
-  await v.change("page", "1");
-  v.els.page.onchange();
-  await v.seek(end + 3.5);
+  await v.change("turnPause", "1500");
+  const longer = (v.cfg().pause + 1500) / 1000;
+  await seekFirst(end + longer - .1);
+  assert.equal(masked(), true);
+  await seekFirst(end + longer + 3.5);
   assert.equal(masked(), false);
   assert.equal(v.els.page.value, 1);
-  await v.seek(end + 4.1);
+  await seekFirst(end + longer + 4.1);
+  assert.equal(v.els.page.value, 2);
+
+  await v.change("pause", "0");
+  await v.change("turnPause", "0");
+  await seekFirst(end + .01);
+  assert.equal(masked(), false);                 // 待ち時間が 0 ならすぐマスクを外す
+  assert.equal(v.els.page.value, 1);
+  await seekFirst(end + 4.1);
   assert.equal(v.els.page.value, 2);
   const saved = JSON.parse(v.storage.get("aozora-orb-viewer.settings"));
   assert.equal(saved.preTurnUnmask, true);
@@ -729,6 +756,11 @@ test("ページ送りの前にマスクを外す: 既定はオフ、オンなら
   const again = await viewer(saved);
   assert.equal(again.cfg().preTurnUnmask, true);
   assert.equal(again.cfg().unmaskSec, 4);
+  assert.equal(again.cfg().turnPause, 0);
+  await again.change("preTurnUnmask", false);
+  assert.equal(again.els.turnPause.value, "0");
+  assert.equal(again.els.unmaskSec.value, "4");
+  for (const id of ["turnPause", "unmaskSec"]) assert.ok(!again.els[id].disabled, id);
   await again.change("unmaskSec", "99");
   assert.equal(again.cfg().unmaskSec, 30);
 });

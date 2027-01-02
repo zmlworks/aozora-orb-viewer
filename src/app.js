@@ -200,9 +200,10 @@
     saveWork();
   }
   const lastEnd = () => passes[passes.length - 1].t0 + passes[passes.length - 1].dur;
-  const pageLen = () => (!passes.length ? 1 : cfg.preTurnUnmask ? lastEnd() + cfg.unmaskSec : lastEnd() + (cfg.pause + cfg.turnPause) / 1000);
-  // ページ送りの前にマスクを外す: 最後のパスが終わってから、ページを送るまで。
-  const unmasking = () => cfg.preTurnUnmask && passes.length > 0 && time >= lastEnd();
+  const turnAt = () => lastEnd() + (cfg.pause + cfg.turnPause) / 1000;
+  const pageLen = () => (!passes.length ? 1 : turnAt() + (cfg.preTurnUnmask ? cfg.unmaskSec : 0));
+  // ページ送りの前にマスクを外す: いつもの待ち時間のあと、ページを送るまで。
+  const unmasking = () => cfg.preTurnUnmask && passes.length > 0 && time >= turnAt();
 
   // ---- 描画 ----
   // 書き出した動画と同じ見た目を、canvas の図形と、きらめきの色にした本文の重ね合わせで作る。

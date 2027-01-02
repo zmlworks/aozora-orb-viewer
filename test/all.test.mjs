@@ -639,7 +639,7 @@ test("なぞっている文: 文単位で逆はそのパスの文、普通は玉
     assert.equal(v.els.greyclip.style.maskSize.split(",").length, 2);   // 文 0 の列 0 と列 1
     assert.equal(v.els.greystage.style.filter, "blur(1.5px)");
     await v.change("theme", "light");
-    assert.equal(v.document.documentElement.style["--dim"], "#853f99");
+    assert.equal(v.document.documentElement.style["--dim"], "#999999");
   })();
 });
 
@@ -1033,31 +1033,31 @@ test("blur の種類・色収差・乱視: 以前の設定では今までどお�
   assert.equal(again.els.blurDefs.innerHTML, "");
 });
 
-test("ほかの文の濃さ: 既定は 40%、両方の配色で地の色と文字色のあいだになり、保存される", async () => {
+test("ほかの文の濃さ: 既定は 40%、両方の配色で無彩色になり、保存される", async () => {
   const old = { theme: "dark", orbBlur: "2", speed: "150" };
   const v = await viewer(old);
   const dim = () => v.document.documentElement.style["--dim"];
   assert.equal(v.els.otherLevel.value, "40");
-  assert.equal(dim(), "#666666");             // ダークの既定は今までと同じ
+  assert.equal(dim(), "#666666");
   assert.deepEqual(JSON.parse(v.storage.get("aozora-orb-viewer.settings")), old);
 
-  await v.change("otherLevel", "0");
-  assert.equal(dim(), "#000000");
-  await v.change("otherLevel", "100");
-  assert.equal(dim(), "#ffffff");
-  await v.change("otherLevel", "60");
+  const check = async (value, expected, visible = true) => {
+    await v.change("otherLevel", value);
+    assert.equal(dim(), expected);
+    for (const id of ["greystage", "greyhalo"]) assert.equal(v.els[id].style.visibility, visible ? "" : "hidden");
+  };
+  await check("0", "#000000", false);
+  await check("100", "#ffffff");
+  await check("60", "#999999");
+  await v.change("orbFill", "#ff0000");
+  await v.change("orbColor", "#00ff00");
   assert.equal(dim(), "#999999");
 
   await v.change("theme", "light");
-  await v.change("bg", "#ffffff");
-  await v.change("orbFill", "#ffffff");
-  await v.change("orbColor", "#000000");
-  assert.equal(dim(), "#666666");
-  await v.change("otherLevel", "0");
-  assert.equal(dim(), "#ffffff");
-  await v.change("otherLevel", "100");
-  assert.equal(dim(), "#000000");
-  assert.equal(v.document.documentElement.style["--ink"], "#000000");
+  await check("40", "#999999");
+  await check("0", "#ffffff", false);
+  await check("100", "#000000");
+  assert.equal(v.document.documentElement.style["--ink"], "#ff5000");
 
   await v.change("otherLevel", "-5");
   assert.equal(v.cfg().otherLevel, 0);
@@ -1074,8 +1074,30 @@ test("ほかの文の濃さ: 既定は 40%、両方の配色で地の色と文�
   assert.equal(again.els.otherLevel.value, "25");
   assert.equal(again.document.documentElement.style["--dim"], dim());
 
-  const css = fs.readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
-  assert.ok(css.includes("#greystage, #greyhalo { background: transparent !important; color: var(--dim"));
   const html = fs.readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
   assert.ok(html.includes('<input type="number" id="otherLevel" min="0" max="100" step="5" value="40">'));
+});
+
+test("ほかの文: 玉の中の文字色の層からほかの文を切り抜き、0% でも元の文字を隠す", async () => {
+  const page = twoSents();
+  const v = await viewer({ theme: "dark", orbBlurTwice: true }, false, page);
+  const sp = O.buildPasses(page, v.cfg());
+  const p1 = sp.find((p) => p.sent === 1 && p.show.length === 2);
+  await v.seek(p1.t0 + p1.dur / 2);
+  for (const id of ["inkstage", "inkhalo"]) assert.equal(v.els[id].style.maskImage, "url(#activeMask)");
+  const markup = v.els.otherDefs.innerHTML;
+  assert.match(markup, /<mask id="activeMask"/);
+  const holes = markup.match(/<path d="([^"]*)" fill="black"/)[1].split("Z").filter(Boolean);
+  assert.equal(holes.length, v.els.greyclip.style.maskSize.split(",").length);
+  assert.equal(v.els.greyclip.style.background, "rgb(0,0,0)");
+
+  await v.change("otherLevel", "0");
+  await v.seek(p1.t0 + p1.dur / 2);
+  assert.equal(v.els.greyclip.style.display, "");
+  assert.equal(v.els.inkstage.style.maskImage, "url(#activeMask)");
+  assert.equal(v.els.greystage.style.visibility, "hidden");
+  assert.equal(v.els.greyhalo.style.visibility, "hidden");
+
+  await v.change("theme", "light");
+  assert.equal(v.els.greyclip.style.background, "rgb(51,51,255)");
 });

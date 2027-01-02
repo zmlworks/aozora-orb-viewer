@@ -136,14 +136,15 @@
       $(id).style.display = twice ? "" : "none";
       $(id).style.filter = haloBlur;
     }
-    // ほかの文: 玉の中の地の色と、玉の中の文字色のあいだ。
+    // ほかの文: ダークは黒から白、ライトは白から黒へ。
     cfg.otherLevel = Math.max(0, Math.min(100, num("otherLevel", 40)));
-    const rgb = (c) => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
-    const bg = rgb(cfg.bg), fill = rgb(cfg.orbFill), ink = rgb(cfg.orbColor), alpha = cfg.orbAlpha / 100;
-    document.documentElement.style.setProperty("--dim", "#" + bg.map((b, k) => {
-      const base = b * (1 - alpha) + fill[k] * alpha;
-      return Math.round(base + (ink[k] - base) * cfg.otherLevel / 100).toString(16).padStart(2, "0");
-    }).join(""));
+    const level = cfg.dark ? cfg.otherLevel / 100 : 1 - cfg.otherLevel / 100;
+    document.documentElement.style.setProperty("--dim", "#" + Math.round(255 * level).toString(16).padStart(2, "0").repeat(3));
+    greyStage.style.visibility = $("greyhalo").style.visibility = cfg.otherLevel > 0 ? "" : "hidden";
+    // 玉の下から透ける本文が、ほかの文の範囲に残らないようにする。
+    const alpha = cfg.orbAlpha / 100;
+    const cover = [1, 3, 5].map((k) => Math.round(parseInt(cfg.bg.slice(k, k + 2), 16) * (1 - alpha) + parseInt(cfg.orbFill.slice(k, k + 2), 16) * alpha));
+    greyclip.style.background = "rgb(" + cover.join(",") + ")";
     document.body.style.background = cfg.bg;
     document.documentElement.style.setProperty("--ink", cfg.orbColor);
   }
@@ -269,13 +270,22 @@
     }
   }
 
-  // なぞっている文だけ玉の中の文字色にし、玉の中に見えるほかの文は、灰色の本文を重ねて灰色にする。
+  // なぞっている文だけ玉の中の文字色にし、ほかの文は灰色の本文だけを表示する。
+  let activeMaskMarkup = "";
   function dimOthers(orb) {
     const active = Orb.activeSent(info, orb), rects = [];
     if (active >= 0) (info.sbands || (info.sbands = Orb.sentBands(info))).forEach((bs, c) => {
       for (const b of bs) if (b.i !== active) rects.push([info.cols[c], b]);
     });
     greyclip.style.display = rects.length ? "" : "none";
+    // 玉の中の文字色の層から、ほかの文の範囲を切り抜く。
+    const holes = rects.map(([c, b]) => "M" + (c.left - 1) + " " + b.top + "h" + (c.right - c.left + 2) + "v" + (b.bottom - b.top) + "h-" + (c.right - c.left + 2) + "Z").join("");
+    const markup = rects.length ? '<svg width="0" height="0"><mask id="activeMask" maskUnits="userSpaceOnUse" x="0" y="0" width="' + cfg.width + '" height="' + cfg.height + '" style="mask-type:luminance"><rect width="' + cfg.width + '" height="' + cfg.height + '" fill="white"/><path d="' + holes + '" fill="black"/></mask></svg>' : "";
+    if (markup !== activeMaskMarkup) {
+      $("otherDefs").innerHTML = markup;
+      activeMaskMarkup = markup;
+    }
+    for (const el of [inkStage, $("inkhalo")]) el.style.maskImage = el.style.webkitMaskImage = rects.length ? "url(#activeMask)" : "";
     if (!rects.length) return;
     const layers = rects.map(() => "linear-gradient(#000 0 0)").join(",");
     greyclip.style.maskImage = greyclip.style.webkitMaskImage = layers;
